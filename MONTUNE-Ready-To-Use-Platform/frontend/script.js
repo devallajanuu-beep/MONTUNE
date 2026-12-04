@@ -1,310 +1,275 @@
-const STORAGE_FOLLOWED_KEY = "montune_followed_channel_ids";
+const CURRENT_USER_STORAGE_KEY = "montune_current_user_id";
 
-const SAMPLE_CHANNELS = [
-  {
-    id: "ch_arjun",
-    name: "Arjun Cinema Studio",
-    handle: "@arjuncinema",
-    bio: "Indie short films, 4K visual stories & soundscapes on MONTUNE.",
-    bannerGradient: "linear-gradient(120deg, #ff3b5c, #6c5ce7)",
-    followers: 1420
-  },
-  {
-    id: "ch_meera",
-    name: "Meera Sonic Lab",
-    handle: "@meerasonic",
-    bio: "Spatial audio tracks, synth sessions & late-night beats.",
-    bannerGradient: "linear-gradient(120deg, #00b894, #0984e3)",
-    followers: 980
-  },
-  {
-    id: "ch_pulse",
-    name: "Pulse Daily Clips",
-    handle: "@pulsedaily",
-    bio: "Fast vertical Pulse Shorts under 90 seconds every day.",
-    bannerGradient: "linear-gradient(120deg, #e17055, #d63031)",
-    followers: 2310
-  }
-];
-
-const SAMPLE_UPLOADS = [
-  {
-    id: "vid_1",
-    title: "Midnight Monsoon in Hyderabad (4K Cinema)",
-    category: "cinema",
-    duration: "14:22",
-    views: 4820,
-    channelId: "ch_arjun",
-    description: "Shot across old city streets with ambient rain audio."
-  },
-  {
-    id: "vid_2",
-    title: "Analog Synth Rain Session",
-    category: "music",
-    duration: "04:15",
-    views: 1930,
-    channelId: "ch_meera",
-    description: "Spatial stereo mix recorded live."
-  },
-  {
-    id: "vid_3",
-    title: "60-Second Street Chai Timelapse",
-    category: "shorts",
-    duration: "00:58",
-    views: 8450,
-    channelId: "ch_pulse",
-    description: "Quick vertical Pulse Short."
-  },
-  {
-    id: "vid_4",
-    title: "Neon Highway Drive — Extended Cut",
-    category: "cinema",
-    duration: "28:10",
-    views: 3190,
-    channelId: "ch_arjun",
-    description: "Full-length night drive cinema release."
-  }
-];
-
-let state = {
-  channels: [],
+let appState = {
+  users: [],
   uploads: [],
-  followedIds: new Set(JSON.parse(localStorage.getItem(STORAGE_FOLLOWED_KEY) || "[]")),
+  follows: [],
+  currentUserId: localStorage.getItem(CURRENT_USER_STORAGE_KEY) || "",
   searchQuery: "",
-  activeFeedFilter: "all",
-  activeProfileChannelId: null,
+  activeFilter: "all",
+  activeProfileId: null,
   activeProfileTab: "all"
 };
 
-function saveFollowedIds() {
-  localStorage.setItem(STORAGE_FOLLOWED_KEY, JSON.stringify([...state.followedIds]));
+function getCurrentUser() {
+  return appState.users.find((u) => u.id === appState.currentUserId) || null;
+}
+
+function getUserById(userId) {
+  return (
+    appState.users.find((u) => u.id === userId) || {
+      id: userId,
+      name: "MONTUNE User",
+      handle: "@user",
+      bio: ""
+    }
+  );
+}
+
+function getFollowersCount(targetUserId) {
+  return appState.follows.filter((f) => f.targetUserId === targetUserId).length;
+}
+
+function isFollowingChannel(targetUserId) {
+  if (!appState.currentUserId) return false;
+  return appState.follows.some(
+    (f) => f.followerId === appState.currentUserId && f.targetUserId === targetUserId
+  );
 }
 
 function getInitials(name) {
   return (name || "M")
     .split(" ")
-    .map((part) => part[0])
+    .map((p) => p[0])
     .join("")
     .slice(0, 2)
     .toUpperCase();
 }
 
-function getChannelById(channelId) {
-  return state.channels.find((c) => c.id === channelId) || {
-    id: channelId,
-    name: "MONTUNE Creator",
-    handle: "@creator",
-    bio: "Creator on MONTUNE.",
-    followers: 0
-  };
-}
+async function fetchBackendState() {
+  const res = await fetch("/api/state");
+  const data = await res.json();
+  appState.users = data.users || [];
+  appState.uploads = data.uploads || [];
+  appState.follows = data.follows || [];
 
-function populatePublishChannelSelect() {
-  const select = document.getElementById("pubChannelSelect");
-  if (!select) return;
-  select.innerHTML = state.channels
-    .map((c) => `<option value="${c.id}">${c.name} (${c.handle})</option>`)
-    .join("");
-}
-
-async function loadPlatformData() {
-  try {
-    const [chRes, upRes] = await Promise.all([
-      fetch("/api/channels"),
-      fetch("/api/uploads")
-    ]);
-    if (chRes.ok && upRes.ok) {
-      state.channels = await chRes.json();
-      state.uploads = await upRes.json();
-    } else {
-      throw new Error("Fallback to local data");
-    }
-  } catch {
-    state.channels = SAMPLE_CHANNELS;
-    state.uploads = SAMPLE_UPLOADS;
+  if (appState.currentUserId && !appState.users.some((u) => u.id === appState.currentUserId)) {
+    appState.currentUserId = "";
+    localStorage.removeItem(CURRENT_USER_STORAGE_KEY);
   }
 
-  if (!localStorage.getItem(STORAGE_FOLLOWED_KEY) && state.channels.length > 0) {
-    state.followedIds.add(state.channels[0].id);
-    saveFollowedIds();
-  }
-
-  populatePublishChannelSelect();
-  handleRouteFromHash();
+  handleRouteHash();
   renderAll();
 }
 
-async function toggleFollowChannel(channelId) {
-  const isFollowing = state.followedIds.has(channelId);
-  const channel = getChannelById(channelId);
-
-  if (isFollowing) {
-    state.followedIds.delete(channelId);
-    channel.followers = Math.max(0, (channel.followers || 1) - 1);
-  } else {
-    state.followedIds.add(channelId);
-    channel.followers = (channel.followers || 0) + 1;
+async function toggleFollow(targetUserId) {
+  const me = getCurrentUser();
+  if (!me) {
+    openAccountModal();
+    return;
   }
-  saveFollowedIds();
+  if (me.id === targetUserId) return;
 
-  fetch(`/api/channels/${encodeURIComponent(channelId)}/follow`, {
+  const res = await fetch("/api/follow", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ follow: !isFollowing })
-  }).catch(() => {});
-
-  renderAll();
+    body: JSON.stringify({ followerId: me.id, targetUserId })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    appState.follows = data.follows || [];
+    renderAll();
+  }
 }
 
-function openChannelProfile(channelId) {
-  state.activeProfileChannelId = channelId;
-  state.activeProfileTab = "all";
-  window.location.hash = `channel/${encodeURIComponent(channelId)}`;
+function openChannelPage(userId) {
+  appState.activeProfileId = userId;
+  appState.activeProfileTab = "all";
+  window.location.hash = `channel/${encodeURIComponent(userId)}`;
   renderAll();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function showMainFeed() {
-  state.activeProfileChannelId = null;
+function goHomeFeed() {
+  appState.activeProfileId = null;
   if (window.location.hash.startsWith("#channel/")) {
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }
   renderAll();
 }
 
-function handleRouteFromHash() {
+function handleRouteHash() {
   const hash = window.location.hash || "";
   if (hash.startsWith("#channel/")) {
     const id = decodeURIComponent(hash.replace("#channel/", ""));
-    if (state.channels.some((c) => c.id === id)) {
-      state.activeProfileChannelId = id;
+    if (appState.users.some((u) => u.id === id)) {
+      appState.activeProfileId = id;
     }
+  }
+}
+
+function renderTopAccountState() {
+  const me = getCurrentUser();
+  const accountBtn = document.getElementById("openAccountBtn");
+  const myChBtn = document.getElementById("myChannelNavBtn");
+
+  if (me) {
+    accountBtn.textContent = `${me.name} (${me.handle})`;
+    myChBtn.classList.remove("hidden");
+    myChBtn.onclick = () => openChannelPage(me.id);
+  } else {
+    accountBtn.textContent = "Sign In / Channel";
+    myChBtn.classList.add("hidden");
   }
 }
 
 function renderFollowedCircles() {
   const row = document.getElementById("followedCirclesRow");
   const badge = document.getElementById("followingCountBadge");
-  const followedChannels = state.channels.filter((c) => state.followedIds.has(c.id));
+  const sidebarList = document.getElementById("sidebarFollowedList");
+  const me = getCurrentUser();
+
+  const followedIds = me
+    ? appState.follows.filter((f) => f.followerId === me.id).map((f) => f.targetUserId)
+    : [];
+  const followedChannels = appState.users.filter((u) => followedIds.includes(u.id));
 
   badge.textContent = String(followedChannels.length);
   row.innerHTML = "";
+  sidebarList.innerHTML = "";
 
-  if (followedChannels.length === 0) {
-    row.innerHTML = `<span class="empty-circles-msg">You haven't followed any MONTUNE channels yet. Search or open a creator profile to follow!</span>`;
+  if (!me) {
+    row.innerHTML = `<span class="empty-hint">Sign in to follow MONTUNE channels and see them in circles here.</span>`;
+    sidebarList.innerHTML = `<span class="empty-hint" style="padding:4px 12px;">Not signed in</span>`;
     return;
   }
 
-  followedChannels.forEach((channel) => {
-    const btn = document.createElement("button");
-    btn.className = "circle-channel-item";
-    btn.title = `${channel.name} (${channel.handle}) — Click to view channel`;
-    btn.innerHTML = `
-      <span class="circle-avatar">
-        <span class="circle-avatar-inner">${getInitials(channel.name)}</span>
-      </span>
-      <span class="circle-name">${channel.name}</span>
+  if (followedChannels.length === 0) {
+    row.innerHTML = `<span class="empty-hint">No followed channels yet. Search any creator or open their channel and click Follow.</span>`;
+    sidebarList.innerHTML = `<span class="empty-hint" style="padding:4px 12px;">0 subscriptions</span>`;
+    return;
+  }
+
+  followedChannels.forEach((ch) => {
+    const circleBtn = document.createElement("button");
+    circleBtn.className = "circle-channel-btn";
+    circleBtn.title = `${ch.name} (${ch.handle}) — Open Channel`;
+    circleBtn.innerHTML = `
+      <span class="circle-ring"><span class="circle-inner">${getInitials(ch.name)}</span></span>
+      <span class="circle-label">${ch.name}</span>
     `;
-    btn.addEventListener("click", () => openChannelProfile(channel.id));
-    row.appendChild(btn);
+    circleBtn.onclick = () => openChannelPage(ch.id);
+    row.appendChild(circleBtn);
+
+    const sideBtn = document.createElement("button");
+    sideBtn.className = "sidebar-sub-item";
+    sideBtn.innerHTML = `<span class="mini-avatar" style="width:24px;height:24px;font-size:0.7rem;">${getInitials(ch.name)}</span><span>${ch.name}</span>`;
+    sideBtn.onclick = () => openChannelPage(ch.id);
+    sidebarList.appendChild(sideBtn);
   });
 }
 
 function renderSearchChannels() {
-  const section = document.getElementById("searchChannelsSection");
+  const block = document.getElementById("searchChannelsSection");
   const grid = document.getElementById("searchChannelsGrid");
-  const q = state.searchQuery.trim().toLowerCase();
+  const q = appState.searchQuery.trim().toLowerCase();
 
   if (!q) {
-    section.classList.add("hidden");
+    block.classList.add("hidden");
     grid.innerHTML = "";
     return;
   }
 
-  const matchedChannels = state.channels.filter(
-    (c) =>
-      c.name.toLowerCase().includes(q) ||
-      c.handle.toLowerCase().includes(q) ||
-      (c.bio && c.bio.toLowerCase().includes(q))
+  const matched = appState.users.filter(
+    (u) =>
+      u.name.toLowerCase().includes(q) ||
+      u.handle.toLowerCase().includes(q) ||
+      (u.bio && u.bio.toLowerCase().includes(q))
   );
 
-  if (matchedChannels.length === 0) {
-    section.classList.add("hidden");
+  if (matched.length === 0) {
+    block.classList.add("hidden");
     grid.innerHTML = "";
     return;
   }
 
-  section.classList.remove("hidden");
+  block.classList.remove("hidden");
   grid.innerHTML = "";
 
-  matchedChannels.forEach((channel) => {
-    const isFollowing = state.followedIds.has(channel.id);
+  matched.forEach((ch) => {
+    const following = isFollowingChannel(ch.id);
+    const isMe = appState.currentUserId === ch.id;
     const card = document.createElement("div");
-    card.className = "channel-card";
+    card.className = "channel-search-card";
     card.innerHTML = `
-      <div class="channel-card-left">
-        <div class="card-avatar">${getInitials(channel.name)}</div>
-        <div class="channel-card-info">
-          <div class="channel-card-name">${channel.name}</div>
-          <div class="channel-card-sub">${channel.handle} • ${channel.followers} followers</div>
+      <div class="channel-search-left">
+        <div class="avatar-md">${getInitials(ch.name)}</div>
+        <div>
+          <div class="channel-search-name">${ch.name}</div>
+          <div class="channel-search-meta">${ch.handle} • ${getFollowersCount(ch.id)} followers</div>
         </div>
       </div>
-      <button class="follow-btn ${isFollowing ? "following" : ""}">
-        ${isFollowing ? "Following" : "Follow"}
-      </button>
+      ${
+        isMe
+          ? `<button class="pill-btn">Your Channel</button>`
+          : `<button class="subscribe-btn ${following ? "following" : ""}">${following ? "Following" : "Follow"}</button>`
+      }
     `;
 
-    card.querySelector(".channel-card-left").addEventListener("click", () => {
-      openChannelProfile(channel.id);
-    });
-
-    card.querySelector(".follow-btn").addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleFollowChannel(channel.id);
-    });
+    card.querySelector(".channel-search-left").onclick = () => openChannelPage(ch.id);
+    if (!isMe) {
+      card.querySelector(".subscribe-btn").onclick = (e) => {
+        e.stopPropagation();
+        toggleFollow(ch.id);
+      };
+    } else {
+      card.querySelector(".pill-btn").onclick = () => openChannelPage(ch.id);
+    }
 
     grid.appendChild(card);
   });
 }
 
-function createMediaCard(item) {
-  const channel = getChannelById(item.channelId);
+function createVideoCard(item) {
+  const owner = getUserById(item.userId);
   const card = document.createElement("article");
-  card.className = "media-card";
+  card.className = "video-card";
   card.innerHTML = `
-    <div class="media-thumb">
-      <span class="media-badge">${item.category}</span>
-      <span class="media-badge">${item.duration}</span>
+    <div class="video-thumb">
+      <span class="thumb-tag">${item.category}</span>
+      <span class="thumb-tag">${item.duration}</span>
     </div>
-    <div class="media-body">
-      <div class="media-title">${item.title}</div>
-      <div class="media-uploader-row">
-        <button class="uploader-chip-btn" title="Open ${channel.name} profile">
-          <span class="mini-avatar">${getInitials(channel.name)}</span>
-          <span>${channel.name}</span>
-        </button>
-        <span class="muted-text">${(item.views || 0).toLocaleString()} views</span>
+    <div class="video-meta-row">
+      <div class="mini-avatar" title="Open ${owner.name} channel">${getInitials(owner.name)}</div>
+      <div class="video-text-col">
+        <div class="video-title">${item.title}</div>
+        <button class="uploader-link">${owner.name} (${owner.handle})</button>
+        <div class="muted-small">${(item.views || 0).toLocaleString()} views</div>
       </div>
     </div>
   `;
 
-  card.querySelector(".media-thumb").addEventListener("click", () => openPlayer(item));
-  card.querySelector(".media-title").addEventListener("click", () => openPlayer(item));
-  card.querySelector(".uploader-chip-btn").addEventListener("click", (e) => {
+  card.querySelector(".video-thumb").onclick = () => openPlayerModal(item);
+  card.querySelector(".video-title").onclick = () => openPlayerModal(item);
+  card.querySelector(".mini-avatar").onclick = (e) => {
     e.stopPropagation();
-    openChannelProfile(channel.id);
-  });
+    openChannelPage(owner.id);
+  };
+  card.querySelector(".uploader-link").onclick = (e) => {
+    e.stopPropagation();
+    openChannelPage(owner.id);
+  };
 
   return card;
 }
 
-function renderMainFeed() {
+function renderFeedView() {
   const feedView = document.getElementById("feedView");
   const profileView = document.getElementById("channelProfileView");
-  const mediaGrid = document.getElementById("mediaGrid");
-  const feedHeading = document.getElementById("feedHeading");
+  const grid = document.getElementById("mediaGrid");
+  const heading = document.getElementById("feedHeading");
 
-  if (state.activeProfileChannelId) {
+  if (appState.activeProfileId) {
     feedView.classList.add("hidden");
     profileView.classList.remove("hidden");
     return;
@@ -315,151 +280,234 @@ function renderMainFeed() {
 
   renderSearchChannels();
 
-  const q = state.searchQuery.trim().toLowerCase();
-  const filteredUploads = state.uploads.filter((item) => {
-    const channel = getChannelById(item.channelId);
-    const matchesCategory =
-      state.activeFeedFilter === "all" || item.category === state.activeFeedFilter;
-    const matchesQuery =
-      !q ||
+  const q = appState.searchQuery.trim().toLowerCase();
+  const me = getCurrentUser();
+  const followedIds = me
+    ? appState.follows.filter((f) => f.followerId === me.id).map((f) => f.targetUserId)
+    : [];
+
+  const filtered = appState.uploads.filter((item) => {
+    const owner = getUserById(item.userId);
+    if (appState.activeFilter === "following") {
+      if (!followedIds.includes(item.userId)) return false;
+    } else if (appState.activeFilter !== "all" && item.category !== appState.activeFilter) {
+      return false;
+    }
+
+    if (!q) return true;
+    return (
       item.title.toLowerCase().includes(q) ||
       (item.description && item.description.toLowerCase().includes(q)) ||
-      channel.name.toLowerCase().includes(q) ||
-      channel.handle.toLowerCase().includes(q);
-    return matchesCategory && matchesQuery;
+      owner.name.toLowerCase().includes(q) ||
+      owner.handle.toLowerCase().includes(q)
+    );
   });
 
-  feedHeading.textContent = q
-    ? `Matching Uploads (${filteredUploads.length})`
-    : "Latest Uploads";
+  heading.textContent = q ? `Search Results (${filtered.length})` : "Latest Releases";
+  grid.innerHTML = "";
 
-  mediaGrid.innerHTML = "";
-  if (filteredUploads.length === 0) {
-    mediaGrid.innerHTML = `<p class="muted-text">No releases match this search or filter yet.</p>`;
+  if (filtered.length === 0) {
+    grid.innerHTML = `<p class="empty-hint">No uploads yet. Click "+ Create / Publish" to post the first release on MONTUNE!</p>`;
     return;
   }
 
-  filteredUploads.forEach((item) => mediaGrid.appendChild(createMediaCard(item)));
+  filtered.forEach((item) => grid.appendChild(createVideoCard(item)));
 }
 
-function renderChannelProfile() {
-  if (!state.activeProfileChannelId) return;
+function renderChannelProfileView() {
+  if (!appState.activeProfileId) return;
 
-  const channel = getChannelById(state.activeProfileChannelId);
-  const channelUploads = state.uploads.filter((u) => u.channelId === channel.id);
+  const ch = getUserById(appState.activeProfileId);
+  const channelUploads = appState.uploads.filter((u) => u.userId === ch.id);
   const totalViews = channelUploads.reduce((sum, u) => sum + (u.views || 0), 0);
-  const isFollowing = state.followedIds.has(channel.id);
+  const isMe = appState.currentUserId === ch.id;
+  const following = isFollowingChannel(ch.id);
 
-  const banner = document.getElementById("channelBanner");
-  banner.style.background =
-    channel.bannerGradient || "linear-gradient(120deg, #ff3b5c, #6c5ce7, #1e2738)";
-
-  document.getElementById("channelAvatarLarge").textContent = getInitials(channel.name);
-  document.getElementById("channelDisplayName").textContent = channel.name;
-  document.getElementById("channelHandleText").textContent = channel.handle;
-  document.getElementById("channelBioText").textContent = channel.bio || "";
-  document.getElementById("channelFollowersCount").textContent =
-    (channel.followers || 0).toLocaleString();
+  document.getElementById("channelAvatarLarge").textContent = getInitials(ch.name);
+  document.getElementById("channelDisplayName").textContent = ch.name;
+  document.getElementById("channelHandleText").textContent = ch.handle;
+  document.getElementById("channelFollowersCount").textContent = String(getFollowersCount(ch.id));
   document.getElementById("channelUploadsCount").textContent = String(channelUploads.length);
   document.getElementById("channelViewsCount").textContent = totalViews.toLocaleString();
+  document.getElementById("channelBioText").textContent = ch.bio || "Creator on MONTUNE.";
 
   const followBtn = document.getElementById("channelFollowToggleBtn");
-  followBtn.textContent = isFollowing ? "Following ✓" : "+ Follow Channel";
-  followBtn.className = `follow-btn ${isFollowing ? "following" : ""}`;
-  followBtn.onclick = () => toggleFollowChannel(channel.id);
+  if (isMe) {
+    followBtn.textContent = "Edit My Channel";
+    followBtn.className = "pill-btn";
+    followBtn.onclick = openAccountModal;
+  } else {
+    followBtn.textContent = following ? "Following ✓" : "Follow";
+    followBtn.className = `subscribe-btn ${following ? "following" : ""}`;
+    followBtn.onclick = () => toggleFollow(ch.id);
+  }
 
-  document.querySelectorAll(".profile-tab").forEach((tab) => {
-    tab.classList.toggle("active", tab.dataset.tab === state.activeProfileTab);
+  document.querySelectorAll(".channel-tab").forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.tab === appState.activeProfileTab);
   });
 
-  const visibleUploads = channelUploads.filter(
-    (u) => state.activeProfileTab === "all" || u.category === state.activeProfileTab
+  const visible = channelUploads.filter(
+    (u) => appState.activeProfileTab === "all" || u.category === appState.activeProfileTab
   );
 
   const grid = document.getElementById("channelMediaGrid");
   grid.innerHTML = "";
-  if (visibleUploads.length === 0) {
-    grid.innerHTML = `<p class="muted-text">No uploads in this tab yet.</p>`;
+  if (visible.length === 0) {
+    grid.innerHTML = `<p class="empty-hint">No releases in this channel tab yet.</p>`;
     return;
   }
 
-  visibleUploads.forEach((item) => grid.appendChild(createMediaCard(item)));
+  visible.forEach((item) => grid.appendChild(createVideoCard(item)));
 }
 
-function openPlayer(item) {
-  const channel = getChannelById(item.channelId);
+async function openPlayerModal(item) {
+  const owner = getUserById(item.userId);
   const modal = document.getElementById("playerModal");
-  document.getElementById("playerPreviewBox").textContent = `▶ Playing: ${item.title} (${item.duration})`;
+  const screen = document.getElementById("playerScreen");
+
+  // Increment view count on backend
+  fetch(`/api/uploads/${encodeURIComponent(item.id)}/view`, { method: "POST" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((updated) => {
+      if (updated) {
+        item.views = updated.views;
+        document.getElementById("playerStatsText").textContent = `${item.views.toLocaleString()} views • ${item.category.toUpperCase()}`;
+      }
+    })
+    .catch(() => {});
+
+  if (item.mediaUrl && /\.(mp4|webm|ogg)(\?.*)?$/i.test(item.mediaUrl)) {
+    screen.innerHTML = `<video src="${item.mediaUrl}" controls autoplay></video>`;
+  } else {
+    screen.innerHTML = `<div style="text-align:center;padding:16px;"><div style="font-size:1.1rem;font-weight:700;margin-bottom:6px;">▶ ${item.title}</div><div class="muted-small">Duration: ${item.duration}</div></div>`;
+  }
+
   document.getElementById("playerTitle").textContent = item.title;
+  document.getElementById("playerUploaderAvatar").textContent = getInitials(owner.name);
+  document.getElementById("playerUploaderName").textContent = `${owner.name} (${owner.handle})`;
+  document.getElementById("playerUploaderSubs").textContent = `${getFollowersCount(owner.id)} followers`;
   document.getElementById("playerStatsText").textContent = `${(item.views || 0).toLocaleString()} views • ${item.category.toUpperCase()}`;
   document.getElementById("playerDesc").textContent = item.description || "";
 
-  const uploaderBtn = document.getElementById("playerUploaderLink");
-  uploaderBtn.textContent = `Visit ${channel.name} (${channel.handle})`;
-  uploaderBtn.onclick = () => {
+  document.getElementById("playerUploaderChip").onclick = () => {
     modal.classList.add("hidden");
-    openChannelProfile(channel.id);
+    openChannelPage(owner.id);
   };
+
+  const pFollowBtn = document.getElementById("playerFollowBtn");
+  if (appState.currentUserId === owner.id) {
+    pFollowBtn.classList.add("hidden");
+  } else {
+    pFollowBtn.classList.remove("hidden");
+    const following = isFollowingChannel(owner.id);
+    pFollowBtn.textContent = following ? "Following" : "Follow";
+    pFollowBtn.className = `subscribe-btn ${following ? "following" : ""}`;
+    pFollowBtn.onclick = async () => {
+      await toggleFollow(owner.id);
+      const nowFollowing = isFollowingChannel(owner.id);
+      pFollowBtn.textContent = nowFollowing ? "Following" : "Follow";
+      pFollowBtn.className = `subscribe-btn ${nowFollowing ? "following" : ""}`;
+      document.getElementById("playerUploaderSubs").textContent = `${getFollowersCount(owner.id)} followers`;
+    };
+  }
 
   modal.classList.remove("hidden");
 }
 
-function renderAll() {
-  renderFollowedCircles();
-  renderMainFeed();
-  renderChannelProfile();
+function openAccountModal() {
+  const me = getCurrentUser();
+  document.getElementById("accName").value = me ? me.name : "";
+  document.getElementById("accHandle").value = me ? me.handle : "";
+  document.getElementById("accBio").value = me ? me.bio || "" : "";
+  document.getElementById("accountModal").classList.remove("hidden");
 }
 
+function renderAll() {
+  renderTopAccountState();
+  renderFollowedCircles();
+  renderFeedView();
+  renderChannelProfileView();
+}
+
+// Event Listeners
+document.getElementById("menuToggleBtn").addEventListener("click", () => {
+  document.getElementById("leftSidebar").classList.toggle("collapsed");
+});
+
 document.getElementById("globalSearchInput").addEventListener("input", (e) => {
-  state.searchQuery = e.target.value;
-  document
-    .getElementById("clearSearchBtn")
-    .classList.toggle("hidden", !state.searchQuery.trim());
-  if (state.activeProfileChannelId) {
-    state.activeProfileChannelId = null;
-  }
+  appState.searchQuery = e.target.value;
+  document.getElementById("clearSearchBtn").classList.toggle("hidden", !appState.searchQuery.trim());
+  if (appState.activeProfileId) appState.activeProfileId = null;
   renderAll();
 });
 
 document.getElementById("clearSearchBtn").addEventListener("click", () => {
-  state.searchQuery = "";
-  const input = document.getElementById("globalSearchInput");
-  input.value = "";
+  appState.searchQuery = "";
+  document.getElementById("globalSearchInput").value = "";
   document.getElementById("clearSearchBtn").classList.add("hidden");
   renderAll();
 });
 
-document.getElementById("homeLogoBtn").addEventListener("click", showMainFeed);
-document.getElementById("backToFeedBtn").addEventListener("click", showMainFeed);
-
-document.getElementById("myProfileBtn").addEventListener("click", () => {
-  if (state.channels.length > 0) {
-    openChannelProfile(state.channels[0].id);
-  }
-});
+document.getElementById("homeLogoBtn").addEventListener("click", goHomeFeed);
+document.getElementById("backToFeedBtn").addEventListener("click", goHomeFeed);
 
 document.querySelectorAll(".filter-chip").forEach((chip) => {
   chip.addEventListener("click", () => {
-    state.activeFeedFilter = chip.dataset.filter;
-    document
-      .querySelectorAll(".filter-chip")
-      .forEach((c) => c.classList.toggle("active", c === chip));
-    renderMainFeed();
+    appState.activeFilter = chip.dataset.filter;
+    document.querySelectorAll(".filter-chip").forEach((c) => c.classList.toggle("active", c === chip));
+    renderFeedView();
   });
 });
 
-document.querySelectorAll(".profile-tab").forEach((tab) => {
+document.querySelectorAll(".side-link").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".side-link").forEach((b) => b.classList.toggle("active", b === btn));
+    const nav = btn.dataset.nav;
+    appState.activeFilter = nav === "home" ? "all" : nav;
+    goHomeFeed();
+  });
+});
+
+document.querySelectorAll(".channel-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
-    state.activeProfileTab = tab.dataset.tab;
-    renderChannelProfile();
+    appState.activeProfileTab = tab.dataset.tab;
+    renderChannelProfileView();
   });
 });
 
-document.getElementById("closePlayerBtn").addEventListener("click", () => {
-  document.getElementById("playerModal").classList.add("hidden");
+document.getElementById("openAccountBtn").addEventListener("click", openAccountModal);
+document.getElementById("closeAccountBtn").addEventListener("click", () => {
+  document.getElementById("accountModal").classList.add("hidden");
+});
+
+document.getElementById("accountForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = document.getElementById("accName").value.trim();
+  let handle = document.getElementById("accHandle").value.trim();
+  if (handle && !handle.startsWith("@")) handle = "@" + handle;
+  const bio = document.getElementById("accBio").value.trim();
+
+  const res = await fetch("/api/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: appState.currentUserId || undefined, name, handle, bio })
+  });
+
+  if (res.ok) {
+    const data = await res.json();
+    appState.currentUserId = data.user.id;
+    localStorage.setItem(CURRENT_USER_STORAGE_KEY, data.user.id);
+    appState.users = data.users;
+    document.getElementById("accountModal").classList.add("hidden");
+    renderAll();
+  }
 });
 
 document.getElementById("openPublishBtn").addEventListener("click", () => {
+  if (!getCurrentUser()) {
+    openAccountModal();
+    return;
+  }
   document.getElementById("publishModal").classList.remove("hidden");
 });
 
@@ -469,42 +517,41 @@ document.getElementById("closePublishBtn").addEventListener("click", () => {
 
 document.getElementById("publishForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const me = getCurrentUser();
+  if (!me) return;
+
   const payload = {
+    userId: me.id,
     title: document.getElementById("pubTitle").value.trim(),
-    channelId: document.getElementById("pubChannelSelect").value,
     category: document.getElementById("pubCategory").value,
-    duration: document.getElementById("pubDuration").value.trim() || "02:00",
+    duration: document.getElementById("pubDuration").value.trim() || "03:00",
+    mediaUrl: document.getElementById("pubMediaUrl").value.trim(),
     description: document.getElementById("pubDescription").value.trim()
   };
 
-  try {
-    const res = await fetch("/api/uploads", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    if (res.ok) {
-      const created = await res.json();
-      state.uploads.unshift(created);
-    } else {
-      throw new Error("Offline publish");
-    }
-  } catch {
-    state.uploads.unshift({
-      id: "vid_" + Date.now(),
-      views: 1,
-      ...payload
-    });
-  }
+  const res = await fetch("/api/uploads", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
 
-  e.target.reset();
-  document.getElementById("publishModal").classList.add("hidden");
-  renderAll();
+  if (res.ok) {
+    const data = await res.json();
+    appState.uploads = data.uploads;
+    e.target.reset();
+    document.getElementById("publishModal").classList.add("hidden");
+    renderAll();
+  }
+});
+
+document.getElementById("closePlayerBtn").addEventListener("click", () => {
+  document.getElementById("playerModal").classList.add("hidden");
+  document.getElementById("playerScreen").innerHTML = "";
 });
 
 window.addEventListener("hashchange", () => {
-  handleRouteFromHash();
+  handleRouteHash();
   renderAll();
 });
 
-loadPlatformData();
+fetchBackendState();

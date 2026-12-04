@@ -1,16 +1,12 @@
 {
   "name": "montune-backend",
-  "version": "5.0.0",
-  "description": "MONTUNE Backend Server, Executive Console & VIP Lounge",
+  "version": "1.5.0",
+  "description": "MONTUNE Real-User Platform with YouTube-style Channel Discovery & Followed Circles",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.5",
-    "express": "^4.21.1",
-    "multer": "^1.4.5-lts.1",
-    "nodemailer": "^6.9.16"
+    "express": "^4.21.1"
   }
 }

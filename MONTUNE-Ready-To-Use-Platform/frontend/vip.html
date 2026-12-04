@@ -4,45 +4,45 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MONTUNE — VIP Creators Lounge</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="backend.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand" onclick="location.href='/frontend'">
-      <span class="brand-badge">M</span>
-      <span class="brand-name">MONTUNE VIP</span>
+  <header class="admin-header">
+    <div class="admin-brand">
+      <span class="admin-badge">VIP</span>
+      <span>MONTUNE VIP CREATORS</span>
     </div>
-    <div class="topbar-actions">
-      <a href="/frontend" class="pill-btn link-pill">← Back to Frontend</a>
-    </div>
+    <a href="/frontend" class="admin-nav-btn">← Open MONTUNE Frontend</a>
   </header>
 
-  <main class="main-container">
-    <h2 class="sub-heading">Featured VIP Creators</h2>
-    <p class="muted-text" style="margin-bottom:16px;">Click any VIP creator below to open their individual MONTUNE channel profile.</p>
-    <div id="vipChannelsGrid" class="channels-grid"></div>
+  <main class="admin-container">
+    <section class="panel-box">
+      <h2>Active MONTUNE Creators</h2>
+      <p class="muted" style="margin-bottom:14px;">Click any creator below to open their individual MONTUNE channel profile.</p>
+      <div id="vipList" class="kpi-grid"></div>
+    </section>
   </main>
 
   <script>
     async function loadVip() {
-      const res = await fetch('/api/channels');
-      const channels = await res.json();
-      const grid = document.getElementById('vipChannelsGrid');
-      grid.innerHTML = '';
-      channels.forEach((c) => {
+      const res = await fetch('/api/state');
+      const data = await res.json();
+      const users = data.users || [];
+      const follows = data.follows || [];
+      const list = document.getElementById('vipList');
+      list.innerHTML = users.length === 0
+        ? '<p class="muted">No registered MONTUNE channels yet.</p>'
+        : '';
+      users.forEach((u) => {
+        const count = follows.filter((f) => f.targetUserId === u.id).length;
         const card = document.createElement('div');
-        card.className = 'channel-card';
+        card.className = 'kpi-card';
         card.innerHTML = `
-          <div class="channel-card-left" onclick="location.href='/frontend#channel/${encodeURIComponent(c.id)}'">
-            <div class="card-avatar">${c.name.slice(0,2).toUpperCase()}</div>
-            <div class="channel-card-info">
-              <div class="channel-card-name">${c.name}</div>
-              <div class="channel-card-sub">${c.handle} • ${c.followers} followers</div>
-            </div>
-          </div>
-          <a href="/frontend#channel/${encodeURIComponent(c.id)}" class="follow-btn link-pill">Open Channel</a>
+          <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px;">${u.name}</div>
+          <div class="muted" style="margin-bottom:10px;">${u.handle} • ${count} followers</div>
+          <a class="admin-nav-btn" href="/frontend#channel/${encodeURIComponent(u.id)}">Open Channel Profile</a>
         `;
-        grid.appendChild(card);
+        list.appendChild(card);
       });
     }
     loadVip();

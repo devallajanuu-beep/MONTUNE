@@ -4,58 +4,117 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MONTUNE — Backend Admin Console</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="backend.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand" onclick="location.href='/frontend'">
-      <span class="brand-badge">M</span>
-      <span class="brand-name">MONTUNE ADMIN</span>
+  <header class="admin-header">
+    <div class="admin-brand">
+      <span class="admin-badge">ADMIN</span>
+      <span>MONTUNE BACKEND CONSOLE</span>
     </div>
-    <div class="topbar-actions">
-      <a href="/frontend" class="pill-btn link-pill">← Back to Frontend</a>
-    </div>
+    <a href="/frontend" class="admin-nav-btn">← Open MONTUNE Frontend</a>
   </header>
 
-  <main class="main-container">
-    <h2 class="sub-heading">Platform Channels &amp; Releases Overview</h2>
-    <p class="muted-text" style="margin-bottom:16px;">Manage active creator channels and published releases on MONTUNE.</p>
-    <div id="adminStats" class="channels-grid" style="margin-bottom:20px;"></div>
-    <h3 class="sub-heading">Published Releases</h3>
-    <div id="adminUploadsList" class="channels-grid"></div>
+  <main class="admin-container">
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Registered Channels</div>
+        <div id="kpiChannels" class="kpi-value">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Published Releases</div>
+        <div id="kpiUploads" class="kpi-value">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Channel Follows</div>
+        <div id="kpiFollows" class="kpi-value">0</div>
+      </div>
+    </div>
+
+    <section class="panel-box">
+      <h2>Registered MONTUNE Creator Channels</h2>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Channel Name</th>
+            <th>Handle</th>
+            <th>Followers</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="adminChannelsBody"></tbody>
+      </table>
+    </section>
+
+    <section class="panel-box">
+      <h2>All Published Media</h2>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Category</th>
+            <th>Duration</th>
+            <th>Uploader</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="adminUploadsBody"></tbody>
+      </table>
+    </section>
   </main>
 
   <script>
-    async function loadAdmin() {
-      const [chRes, upRes] = await Promise.all([fetch('/api/channels'), fetch('/api/uploads')]);
-      const channels = await chRes.json();
-      const uploads = await upRes.json();
+    async function loadAdminData() {
+      const res = await fetch('/api/state');
+      const data = await res.json();
+      const users = data.users || [];
+      const uploads = data.uploads || [];
+      const follows = data.follows || [];
 
-      document.getElementById('adminStats').innerHTML = `
-        <div class="channel-card"><div><div class="channel-card-name">${channels.length} Active Channels</div><div class="channel-card-sub">Creators indexed in search</div></div></div>
-        <div class="channel-card"><div><div class="channel-card-name">${uploads.length} Total Releases</div><div class="channel-card-sub">Cinema, Shorts & Music</div></div></div>
-      `;
+      document.getElementById('kpiChannels').textContent = users.length;
+      document.getElementById('kpiUploads').textContent = uploads.length;
+      document.getElementById('kpiFollows').textContent = follows.length;
 
-      const list = document.getElementById('adminUploadsList');
-      list.innerHTML = '';
-      uploads.forEach((u) => {
-        const card = document.createElement('div');
-        card.className = 'channel-card';
-        card.innerHTML = `
-          <div>
-            <div class="channel-card-name">${u.title}</div>
-            <div class="channel-card-sub">${u.category.toUpperCase()} • ${u.duration} • Channel: ${u.channelId}</div>
-          </div>
-          <button class="follow-btn" data-id="${u.id}">Delete</button>
+      const chBody = document.getElementById('adminChannelsBody');
+      chBody.innerHTML = users.length === 0
+        ? '<tr><td colspan="4" class="muted">No channels registered yet. Create one in Frontend → Sign In / Channel.</td></tr>'
+        : '';
+
+      users.forEach((u) => {
+        const followerCount = follows.filter((f) => f.targetUserId === u.id).length;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${u.name}</td>
+          <td>${u.handle}</td>
+          <td>${followerCount}</td>
+          <td><a class="admin-nav-btn" href="/frontend#channel/${encodeURIComponent(u.id)}">View Page</a></td>
         `;
-        card.querySelector('button').onclick = async () => {
-          await fetch('/api/uploads/' + encodeURIComponent(u.id), { method: 'DELETE' });
-          loadAdmin();
+        chBody.appendChild(tr);
+      });
+
+      const upBody = document.getElementById('adminUploadsBody');
+      upBody.innerHTML = uploads.length === 0
+        ? '<tr><td colspan="5" class="muted">No uploads published yet.</td></tr>'
+        : '';
+
+      uploads.forEach((item) => {
+        const owner = users.find((u) => u.id === item.userId);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${item.title}</td>
+          <td>${item.category.toUpperCase()}</td>
+          <td>${item.duration}</td>
+          <td>${owner ? owner.name + ' (' + owner.handle + ')' : item.userId}</td>
+          <td><button class="danger-btn">Delete</button></td>
+        `;
+        tr.querySelector('button').onclick = async () => {
+          await fetch('/api/uploads/' + encodeURIComponent(item.id), { method: 'DELETE' });
+          loadAdminData();
         };
-        list.appendChild(card);
+        upBody.appendChild(tr);
       });
     }
-    loadAdmin();
+    loadAdminData();
   </script>
 </body>
 </html>
