@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MONTUNE — Executive Backend Console</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="lux-bg"></div>
+  <div class="wrap">
+    <header class="top-bar">
+      <div class="brand-box">
+        <div class="crest">
+          <svg viewBox="0 0 44 44" width="32" height="32" fill="none">
+            <polygon points="22,2 40,12 40,32 22,42 4,32 4,12" stroke="#141005" stroke-width="2.6" />
+            <path d="M12 30V15L22 24L32 15V30" stroke="#141005" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div>
+          <div class="title">MONTUNE <span class="gold">EXECUTIVE CONSOLE</span></div>
+          <div class="sub">GMAIL OTP • FRONTEND SYNC • CHANNEL STRIKES • VIP MEMBERS</div>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <a href="/frontend" target="_blank" class="nav-btn">Frontend ↗</a>
+        <a href="/vip" target="_blank" class="nav-btn gold-outline">VIP Page ↗</a>
+      </div>
+
+      <div class="status-group">
+        <span id="healthBadge" class="pill warn">/api/health Connecting...</span>
+        <span id="lockBadge" class="pill muted">Locked</span>
+        <button type="button" id="refreshBtn" class="btn btn-ghost">Refresh</button>
+      </div>
+    </header>
+
+    <section class="panel gold-left">
+      <div class="panel-head">
+        <div>
+          <div class="kicker">ADMIN SECURITY VAULT</div>
+          <h2>Permanent Gmail OTP Authentication</h2>
+          <p>6-digit login codes are sent strictly to <strong>dxxxxxxxxn@gmail.com</strong> (never printed to terminal).</p>
+        </div>
+        <span id="smtpStatus" class="tag-gold">Gmail Link: Checking...</span>
+      </div>
+
+      <div class="row-flex">
+        <div class="col-field">
+          <label for="adminEmail">Permanent Admin Gmail</label>
+          <input type="email" id="adminEmail" value="dxxxxxxxxn@gmail.com" readonly />
+        </div>
+        <button type="button" id="sendOtpBtn" class="btn btn-gold">Send Gmail OTP</button>
+        <button type="button" id="logoutBtn" class="btn btn-red" disabled>Lock Console</button>
+      </div>
+
+      <!-- One-Time Browser Gmail Linker (No manual .env editing required!) -->
+      <div id="gmailSetupDrawer" class="row-flex otp-row hidden">
+        <div class="col-field">
+          <label for="appPassInput">One-Time 16-Character Google App Password for dxxxxxxxxn@gmail.com</label>
+          <input type="password" id="appPassInput" placeholder="Paste 16-character App Password once..." />
+        </div>
+        <button type="button" id="saveAppPassBtn" class="btn btn-gold">Save &amp; Send OTP Now</button>
+      </div>
+
+      <div id="otpBox" class="row-flex otp-row hidden">
+        <div class="col-field">
+          <label for="otpCode">6-Digit Gmail OTP <span id="otpTimer" class="gold"></span></label>
+          <input type="text" id="otpCode" maxlength="6" placeholder="000000" />
+        </div>
+        <button type="button" id="verifyOtpBtn" class="btn btn-green">Verify &amp; Unlock</button>
+      </div>
+
+      <div id="banner" class="banner info">Console locked. Click <strong>Send Gmail OTP</strong> to receive your code in Gmail.</div>
+    </section>
+
+    <section id="lockedPanel" class="panel center-sealed">
+      <div class="seal-mark">◈</div>
+      <h3>Admin Controls &amp; Uploader Data Locked</h3>
+      <p>Sign in with Gmail OTP as <strong>dxxxxxxxxn@gmail.com</strong> to view frontend uploads, search users, strike channels, and manage VIP members.</p>
+    </section>
+
+    <main id="unlockedWorkspace" class="hidden">
+      <section class="kpi-row">
+        <div class="kpi"><small>Total Users</small><strong id="mUsers">0</strong></div>
+        <div class="kpi"><small>Frontend Uploads</small><strong id="mMedia">0</strong></div>
+        <div class="kpi"><small>Cinema Videos</small><strong id="mVideos">0</strong></div>
+        <div class="kpi"><small>Pulse Shorts</small><strong id="mShorts">0</strong></div>
+        <div class="kpi"><small>Sonic Music</small><strong id="mMusic">0</strong></div>
+        <div class="kpi"><small>VIP Members</small><strong id="mVip" class="gold">0</strong></div>
+        <div class="kpi"><small>Suspended</small><strong id="mSusp" class="red-txt">0</strong></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="kicker">FRONTEND VISIBILITY &amp; REMOVAL</div>
+            <h3>Uploaded Videos, Pulse Shorts &amp; Sonic Music</h3>
+          </div>
+          <input type="search" id="mediaFilter" class="search-inp" placeholder="Filter uploads..." />
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>Title</th><th>Type</th><th>Duration</th><th>Uploader Channel</th><th>Action</th></tr>
+            </thead>
+            <tbody id="mediaBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="kicker">ALL FRONTEND USERS</div>
+            <h3>Search Users, Strike Channels &amp; Assign VIP</h3>
+          </div>
+          <input type="search" id="userSearch" class="search-inp" placeholder="Search all frontend users..." />
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr><th>Channel / User</th><th>Email</th><th>VIP</th><th>Strikes &amp; Status</th><th>Controls</th></tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

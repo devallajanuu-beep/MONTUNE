@@ -1,0 +1,37 @@
+{
+  "users": [
+    {
+      "id": "usr_owner_01",
+      "name": "MONTUNE Founder",
+      "channelName": "MONTUNE Official",
+      "email": "devallajan@gmail.com",
+      "bio": "Official MONTUNE Founder & Creator Stage",
+      "avatarUrl": "",
+      "likedMediaIds": [],
+      "settings": {
+        "autoplay": true,
+        "spatialSonic": true,
+        "privateLikes": false
+      },
+      "role": "owner",
+      "isVip": true,
+      "vipTier": "Founder Sovereign",
+      "vipSince": "2026-12-04T12:44:57.357Z",
+      "strikes": 0,
+      "suspended": false,
+      "suspendedReason": "",
+      "followers": 1250,
+      "createdAt": "2026-12-04T12:44:57.357Z"
+    }
+  ],
+  "media": [],
+  "auditLogs": [
+    {
+      "id": "log_init",
+      "time": "2026-12-04T12:44:57.357Z",
+      "actor": "SYSTEM",
+      "action": "PLATFORM_INITIALIZED",
+      "detail": "MONTUNE Platform Ready"
+    }
+  ]
+}
