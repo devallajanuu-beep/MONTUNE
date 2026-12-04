@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MONTUNE — VIP Creators Lounge</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" onclick="location.href='/frontend'">
+      <span class="brand-badge">M</span>
+      <span class="brand-name">MONTUNE VIP</span>
+    </div>
+    <div class="topbar-actions">
+      <a href="/frontend" class="pill-btn link-pill">← Back to Frontend</a>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <h2 class="sub-heading">Featured VIP Creators</h2>
+    <p class="muted-text" style="margin-bottom:16px;">Click any VIP creator below to open their individual MONTUNE channel profile.</p>
+    <div id="vipChannelsGrid" class="channels-grid"></div>
+  </main>
+
+  <script>
+    async function loadVip() {
+      const res = await fetch('/api/channels');
+      const channels = await res.json();
+      const grid = document.getElementById('vipChannelsGrid');
+      grid.innerHTML = '';
+      channels.forEach((c) => {
+        const card = document.createElement('div');
+        card.className = 'channel-card';
+        card.innerHTML = `
+          <div class="channel-card-left" onclick="location.href='/frontend#channel/${encodeURIComponent(c.id)}'">
+            <div class="card-avatar">${c.name.slice(0,2).toUpperCase()}</div>
+            <div class="channel-card-info">
+              <div class="channel-card-name">${c.name}</div>
+              <div class="channel-card-sub">${c.handle} • ${c.followers} followers</div>
+            </div>
+          </div>
+          <a href="/frontend#channel/${encodeURIComponent(c.id)}" class="follow-btn link-pill">Open Channel</a>
+        `;
+        grid.appendChild(card);
+      });
+    }
+    loadVip();
+  </script>
+</body>
+</html>

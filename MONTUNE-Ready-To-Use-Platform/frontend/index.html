@@ -3,360 +3,151 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONTUNE — Cinema, Pulse Shorts, Spatial Audio &amp; VIP Creators</title>
+  <title>MONTUNE — Cinema, Pulse Shorts, Spatial Audio &amp; Creators</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Superior Cinematic Entry Animation Overlay -->
-  <div id="montuneEntrySplash" class="entry-splash" aria-hidden="true">
-    <div class="splash-orbit"></div>
-    <div class="splash-stage">
-      <div class="splash-wave-bars">
-        <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+  <header class="topbar">
+    <div class="brand" id="homeLogoBtn" title="Back to Home Feed">
+      <span class="brand-badge">M</span>
+      <span class="brand-name">MONTUNE</span>
+    </div>
+
+    <div class="search-wrap">
+      <input
+        type="search"
+        id="globalSearchInput"
+        placeholder="Search videos, creators, or @handles..."
+        autocomplete="off"
+      />
+      <button id="clearSearchBtn" class="ghost-btn hidden" title="Clear search">✕</button>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="openPublishBtn" class="accent-btn">+ Publish Media</button>
+      <button id="myProfileBtn" class="pill-btn">My Channel</button>
+      <a href="/vip" class="pill-btn link-pill">VIP</a>
+      <a href="/admin" class="pill-btn link-pill">Admin</a>
+    </div>
+  </header>
+
+  <!-- Followed Channels Circle Strip -->
+  <section class="following-strip-section" aria-label="Followed MONTUNE Channels">
+    <div class="section-header-row">
+      <span class="strip-label">Following Channels</span>
+      <span id="followingCountBadge" class="count-chip">0</span>
+    </div>
+    <div id="followedCirclesRow" class="followed-circles-row"></div>
+  </section>
+
+  <!-- Main Feed View -->
+  <main id="feedView" class="main-container">
+    <div class="filter-bar">
+      <button class="filter-chip active" data-filter="all">All Releases</button>
+      <button class="filter-chip" data-filter="cinema">Cinema</button>
+      <button class="filter-chip" data-filter="shorts">Pulse Shorts</button>
+      <button class="filter-chip" data-filter="music">Sonic Music</button>
+    </div>
+
+    <!-- Matching Channels Row when Searching -->
+    <section id="searchChannelsSection" class="search-channels-section hidden">
+      <h2 class="sub-heading">Matching Channels &amp; Uploaders</h2>
+      <div id="searchChannelsGrid" class="channels-grid"></div>
+    </section>
+
+    <!-- Media Grid -->
+    <section>
+      <h2 id="feedHeading" class="sub-heading">Latest Uploads</h2>
+      <div id="mediaGrid" class="media-grid"></div>
+    </section>
+  </main>
+
+  <!-- Individual Channel Profile Page View -->
+  <section id="channelProfileView" class="channel-profile-view hidden">
+    <div class="profile-nav-bar">
+      <button id="backToFeedBtn" class="back-btn">← Back to Feed</button>
+    </div>
+
+    <div id="channelBanner" class="channel-banner"></div>
+
+    <div class="channel-header-card">
+      <div id="channelAvatarLarge" class="channel-avatar-large"></div>
+      <div class="channel-meta">
+        <div class="channel-title-row">
+          <h1 id="channelDisplayName">Creator Name</h1>
+          <span id="channelHandleText" class="channel-handle">@handle</span>
+        </div>
+        <p id="channelBioText" class="channel-bio"></p>
+        <div class="channel-stats-row">
+          <span><strong id="channelFollowersCount">0</strong> Followers</span>
+          <span>•</span>
+          <span><strong id="channelUploadsCount">0</strong> Uploads</span>
+          <span>•</span>
+          <span><strong id="channelViewsCount">0</strong> Total Views</span>
+        </div>
       </div>
-      <div class="splash-emblem">
-        <svg viewBox="0 0 64 64" width="62" height="62" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="splashGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#38BDF8" />
-              <stop offset="50%" stop-color="#A855F7" />
-              <stop offset="100%" stop-color="#FFE08A" />
-            </linearGradient>
-          </defs>
-          <polygon points="32,3 58,18 58,46 32,61 6,46 6,18" stroke="url(#splashGrad)" stroke-width="3" fill="#070B16" />
-          <path d="M18 44V22L32 34L46 22V44" stroke="url(#splashGrad)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
+      <div class="channel-cta">
+        <button id="channelFollowToggleBtn" class="follow-btn">Follow</button>
       </div>
-      <div class="splash-title">MONTUNE <span>PRIME</span></div>
-      <div class="splash-tagline">CINEMA • PULSE SHORTS • LOSSLESS SONIC</div>
-      <div class="splash-loader"><div class="splash-loader-fill"></div></div>
+    </div>
+
+    <div class="profile-tabs">
+      <button class="profile-tab active" data-tab="all">All Uploads</button>
+      <button class="profile-tab" data-tab="cinema">Cinema</button>
+      <button class="profile-tab" data-tab="shorts">Pulse Shorts</button>
+      <button class="profile-tab" data-tab="music">Sonic Music</button>
+    </div>
+
+    <div id="channelMediaGrid" class="media-grid"></div>
+  </section>
+
+  <!-- Media Player Modal -->
+  <div id="playerModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <button id="closePlayerBtn" class="close-modal-btn">✕</button>
+      <div id="playerPreviewBox" class="player-preview-box"></div>
+      <h3 id="playerTitle"></h3>
+      <div class="player-uploader-row">
+        <button id="playerUploaderLink" class="uploader-link-btn"></button>
+        <span id="playerStatsText" class="muted-text"></span>
+      </div>
+      <p id="playerDesc" class="muted-text"></p>
     </div>
   </div>
 
-  <div class="ambient-aura"></div>
-
-  <div class="app-shell">
-    <!-- Left Vertical Navigation Rail -->
-    <aside class="nav-rail">
-      <a href="#discover" class="brand-crest" onclick="navigateView('discover'); return false;" title="MONTUNE Home">
-        <svg viewBox="0 0 44 44" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <linearGradient id="montuneGrad" x1="0" y1="0" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#38BDF8" />
-              <stop offset="55%" stop-color="#A855F7" />
-              <stop offset="100%" stop-color="#FFE08A" />
-            </linearGradient>
-          </defs>
-          <polygon points="22,2 40,12 40,32 22,42 4,32 4,12" stroke="url(#montuneGrad)" stroke-width="2.4" fill="#090E1D" />
-          <path d="M12 30V15L22 24L32 15V30" stroke="url(#montuneGrad)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="22" cy="11" r="2.2" fill="#38BDF8" />
-        </svg>
-      </a>
-
-      <nav class="rail-menu">
-        <button type="button" class="rail-btn active" data-view="discover" title="Discover">
-          <span class="rail-ico">◈</span>
-          <span class="rail-lbl">Discover</span>
-        </button>
-        <button type="button" class="rail-btn" data-view="pulse" title="Pulse Shorts (< 1:30)">
-          <span class="rail-ico">⚡</span>
-          <span class="rail-lbl">Pulse</span>
-        </button>
-        <button type="button" class="rail-btn" data-view="sonic" title="Sonic Music & Liked Tracks">
-          <span class="rail-ico">♫</span>
-          <span class="rail-lbl">Sonic</span>
-        </button>
-        <button type="button" class="rail-btn" data-view="circle" title="Following Circle">
-          <span class="rail-ico">◉</span>
-          <span class="rail-lbl">Circle</span>
-        </button>
-        <button type="button" class="rail-btn" data-view="vip" title="VIP Members">
-          <span class="rail-ico">★</span>
-          <span class="rail-lbl">VIPs</span>
-        </button>
-        <button type="button" class="rail-btn" data-view="studio" title="Profile & Settings">
-          <span class="rail-ico">⚙</span>
-          <span class="rail-lbl">Profile</span>
-        </button>
-      </nav>
-
-      <div class="rail-bottom">
-        <button type="button" id="railPublishBtn" class="rail-publish-fab" title="Publish Video, Pulse Short, or Sonic Track">+</button>
-      </div>
-    </aside>
-
-    <!-- Main Experience Stage -->
-    <div class="main-stage">
-      <!-- Floating Glass Command Header (YouTube-Inspired Ergonomics) -->
-      <header class="glass-header">
-        <div class="brand-lockup">
-          <span class="wordmark">MONTUNE</span>
-          <span class="edition-tag">PRIME</span>
-        </div>
-
-        <div class="omni-search">
-          <span class="search-glyph">⌕</span>
-          <input type="search" id="omniSearchInput" placeholder="Search cinema, Pulse shorts, Sonic tracks, or creators..." />
-        </div>
-
-        <div class="header-controls">
-          <button type="button" id="topPublishBtn" class="btn-gold-pill">+ Create / Upload</button>
-          <a href="http://localhost:3000/vip" target="_blank" class="btn-vip-pill">★ VIP Lounge</a>
-          <button type="button" id="accountTriggerBtn" class="btn-account-pill">
-            <img id="headerAvatarImg" src="" alt="" class="header-avatar hidden" />
-            <span id="headerAvatarInitial" class="header-avatar-badge">M</span>
-            <span id="headerAccountLabel">Sign In</span>
-          </button>
-        </div>
-      </header>
-
-      <div id="globalNotice" class="status-ribbon hidden"></div>
-
-      <!-- VIEW 1: DISCOVER (Spotlight Hero + YouTube-Style Video Grid) -->
-      <section id="view-discover" class="stage-view active">
-        <div class="spotlight-hero">
-          <div class="spotlight-copy">
-            <div class="kicker-badge">NEXT-GEN CREATOR STAGE</div>
-            <h1>Stream Cinema up to 2 Hours, Vertical Pulse &amp; Lossless Sonic</h1>
-            <p>Built for independent creators and VIP patrons—zero clutter, instant creator ownership, and live backend governance.</p>
-            <div class="hero-cta-row">
-              <button type="button" class="btn-gold-pill" onclick="openUploadFlow()">+ Upload Video or Track</button>
-              <button type="button" class="btn-glass" onclick="navigateView('pulse')">Enter Vertical Pulse ⚡</button>
-              <button type="button" class="btn-glass" onclick="openProfileOrAuth()">⚙ Profile &amp; Settings</button>
-            </div>
-          </div>
-
-          <div class="filter-pills" id="discoverFilterRow">
-            <button type="button" class="f-pill active" data-filter="all">All Releases</button>
-            <button type="button" class="f-pill" data-filter="video">Cinema (&ge; 1:30)</button>
-            <button type="button" class="f-pill" data-filter="short">Pulse Shorts (&lt; 1:30)</button>
-            <button type="button" class="f-pill" data-filter="music">Sonic Music</button>
-            <button type="button" class="f-pill" data-filter="liked">♥ My Liked Sonic &amp; Videos</button>
-          </div>
-        </div>
-
-        <div id="discoverGrid" class="showcase-grid"></div>
-      </section>
-
-      <!-- VIEW 2: FULL-SCREEN VERTICAL PULSE SHORTS PLAYER (< 90 SECONDS) -->
-      <section id="view-pulse" class="stage-view">
-        <div class="view-topbar">
-          <div>
-            <h2>Pulse — Vertical Shorts (&lt; 1:30)</h2>
-            <p class="muted">Swipe or step through ultra-crisp vertical releases under 90 seconds.</p>
-          </div>
-          <div class="pulse-steppers">
-            <button type="button" id="pulsePrevBtn" class="btn-glass">↑ Previous</button>
-            <button type="button" id="pulseNextBtn" class="btn-gold-pill">↓ Next Pulse</button>
-          </div>
-        </div>
-        <div id="pulseViewport" class="pulse-viewport"></div>
-      </section>
-
-      <!-- VIEW 3: SONIC MUSIC & LIKED TRACKS -->
-      <section id="view-sonic" class="stage-view">
-        <div class="view-topbar">
-          <div>
-            <h2>Sonic — Original Music, Spatial Audio &amp; Liked Tracks</h2>
-            <p class="muted">Dedicated listening deck for creator tracks, soundscapes, and your saved Sonic likes.</p>
-          </div>
-          <div class="pulse-steppers">
-            <button type="button" id="sonicAllBtn" class="btn-gold-pill">All Sonic Tracks</button>
-            <button type="button" id="sonicLikedBtn" class="btn-glass">♥ Liked Sonic Tracks</button>
-          </div>
-        </div>
-        <div id="sonicGrid" class="showcase-grid"></div>
-      </section>
-
-      <!-- VIEW 4: FOLLOWING CIRCLE -->
-      <section id="view-circle" class="stage-view">
-        <div class="view-topbar">
-          <div>
-            <h2>Your Creator Circle</h2>
-            <p class="muted">Cinema, Pulse Shorts, and Sonic tracks from uploaders you follow.</p>
-          </div>
-          <span id="circleCountPill" class="tag-pill">0 Following</span>
-        </div>
-        <div id="circleGrid" class="showcase-grid"></div>
-      </section>
-
-      <!-- VIEW 5: VIP SUBSCRIPTION MEMBERS -->
-      <section id="view-vip" class="stage-view">
-        <div class="view-topbar">
-          <div>
-            <h2>VIP Subscription Members</h2>
-            <p class="muted">Distinguished members supporting MONTUNE creators.</p>
-          </div>
-          <a href="http://localhost:3000/vip" target="_blank" class="btn-vip-pill">Open Full VIP Page ↗</a>
-        </div>
-        <div id="vipDirectoryGrid" class="vip-showcase-grid"></div>
-      </section>
-
-      <!-- VIEW 6: CREATOR PROFILE, SONIC LIKES & SETTINGS -->
-      <section id="view-studio" class="stage-view">
-        <div id="studioDashboard" class="studio-card"></div>
-      </section>
-    </div>
-  </div>
-
-  <!-- Cinema / Audio Theater Modal -->
-  <div id="theaterModal" class="modal-overlay hidden">
-    <div class="modal-box theater-box">
-      <div class="modal-head">
-        <h3 id="theaterTitle">Now Playing</h3>
-        <button type="button" class="x-btn" onclick="closeModal('theaterModal')">✕</button>
-      </div>
-      <div id="theaterScreen" class="theater-screen"></div>
-      <div class="theater-bar">
-        <div>
-          <strong id="theaterCreator">Channel</strong>
-          <span id="theaterMeta" class="muted"></span>
-        </div>
-        <div class="theater-btns">
-          <button type="button" id="theaterLikeBtn" class="btn-glass">♥ Like / Sonic Save (<span id="theaterLikes">0</span>)</button>
-          <button type="button" id="theaterFollowBtn" class="btn-gold-pill">Follow</button>
-          <button type="button" id="theaterRemoveBtn" class="btn-crimson hidden">Remove My Upload</button>
-        </div>
-      </div>
-      <p id="theaterDesc" class="theater-desc"></p>
-    </div>
-  </div>
-
-  <!-- YouTube-Style Publish Media Modal (Up to 2 Hours / 7200s) -->
-  <div id="publishModal" class="modal-overlay hidden">
-    <div class="modal-box">
-      <div class="modal-head">
-        <h3>Upload Video or Sonic Track (Up to 2 Hours)</h3>
-        <button type="button" class="x-btn" onclick="closeModal('publishModal')">✕</button>
-      </div>
-      <form id="publishForm" class="luxury-form">
-        <label class="dropzone-box" for="pubFile">
-          <span class="dropzone-icon">⬆</span>
-          <strong id="pubFileLabel">Select Video or Audio File from Device</strong>
-          <span class="muted">MP4, WebM, MOV, MP3, WAV • Up to 2 Hours</span>
-          <input type="file" id="pubFile" accept="video/*,audio/*" hidden />
+  <!-- Publish Media Modal -->
+  <div id="publishModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <button id="closePublishBtn" class="close-modal-btn">✕</button>
+      <h3>Publish New Release to MONTUNE</h3>
+      <form id="publishForm" class="publish-form">
+        <label>
+          <span>Title</span>
+          <input type="text" id="pubTitle" required placeholder="Enter video or track title" />
         </label>
-        <label>Title &amp; Caption
-          <input type="text" id="pubTitle" placeholder="Give your video or track a title..." required />
+        <label>
+          <span>Creator / Channel</span>
+          <select id="pubChannelSelect" required></select>
         </label>
-        <label>Description
-          <textarea id="pubDesc" rows="3" placeholder="Story, credits, or notes..."></textarea>
-        </label>
-        <div class="two-col-row">
-          <label>Category
-            <select id="pubType">
-              <option value="auto">Smart Auto (Pulse &lt; 90s / Cinema &ge; 90s)</option>
-              <option value="video">Cinema Video</option>
-              <option value="short">Pulse Short (&lt; 90s)</option>
+        <div class="two-col">
+          <label>
+            <span>Category</span>
+            <select id="pubCategory">
+              <option value="cinema">Cinema</option>
+              <option value="shorts">Pulse Shorts (&lt; 1:30)</option>
               <option value="music">Sonic Music</option>
             </select>
           </label>
-          <label>Duration (Seconds, Max 7200)
-            <input type="number" id="pubDuration" min="1" max="7200" value="240" required />
+          <label>
+            <span>Duration (MM:SS)</span>
+            <input type="text" id="pubDuration" value="03:45" required />
           </label>
         </div>
-        <div id="uploadProgressWrap" class="upload-progress hidden">
-          <div id="uploadProgressFill" class="upload-progress-fill"></div>
-        </div>
-        <div id="pubError" class="form-err"></div>
-        <button type="submit" id="pubSubmitBtn" class="btn-gold-pill wide-btn">Publish Now</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Custom Individual Sign-In / Registration Modal (With Chrome Email Autofill) -->
-  <div id="accountModal" class="modal-overlay hidden">
-    <div class="modal-box">
-      <div class="modal-head">
-        <h3>Sign In to MONTUNE</h3>
-        <button type="button" class="x-btn" onclick="closeModal('accountModal')">✕</button>
-      </div>
-      <form id="accountForm" class="luxury-form" autocomplete="on">
-        <label>Email Address
-          <input
-            type="email"
-            id="accEmail"
-            name="email"
-            autocomplete="username email"
-            placeholder="you@gmail.com"
-            required
-          />
-          <span id="chromeAutofillBadge" class="chrome-hint hidden">
-            Chrome detected — select your signed-in Chrome email suggestion or continue below.
-          </span>
+        <label>
+          <span>Description / Captions</span>
+          <textarea id="pubDescription" rows="3" placeholder="Add release notes or captions..."></textarea>
         </label>
-        <label>Full Name
-          <input type="text" id="accName" name="name" autocomplete="name" placeholder="Your name" required />
-        </label>
-        <label>Channel Name
-          <input type="text" id="accChannel" name="organization" placeholder="Your channel brand" required />
-        </label>
-        <label class="vip-toggle-row">
-          <input type="checkbox" id="accVip" />
-          <span>Enroll as a VIP Subscription Member (featured on VIP Members Page)</span>
-        </label>
-        <div id="accError" class="form-err"></div>
-        <button type="submit" class="btn-gold-pill wide-btn">Enter MONTUNE</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- YouTube-Style Profile & Settings Modal -->
-  <div id="profileSettingsModal" class="modal-overlay hidden">
-    <div class="modal-box">
-      <div class="modal-head">
-        <h3>Profile &amp; Channel Settings</h3>
-        <button type="button" class="x-btn" onclick="closeModal('profileSettingsModal')">✕</button>
-      </div>
-      <form id="profileSettingsForm" class="luxury-form">
-        <div class="profile-photo-row">
-          <div class="profile-avatar-circle">
-            <img id="settingsAvatarPreview" src="" alt="Profile" class="hidden" />
-            <span id="settingsAvatarFallback">M</span>
-          </div>
-          <div>
-            <label class="btn-glass" style="display:inline-block;cursor:pointer;">
-              Change Profile Photo
-              <input type="file" id="settingsAvatarInput" accept="image/*" hidden />
-            </label>
-            <div class="muted" style="font-size:11px;margin-top:4px;">JPG, PNG, or WebP square avatar</div>
-          </div>
-        </div>
-
-        <label>Display Name
-          <input type="text" id="setDisplayName" required />
-        </label>
-        <label>Channel Handle / Name
-          <input type="text" id="setChannelName" required />
-        </label>
-        <label>Channel Bio
-          <textarea id="setBio" rows="2" placeholder="Describe your channel..."></textarea>
-        </label>
-
-        <div class="settings-box">
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="setAutoplay" checked />
-            <span>Autoplay Next Cinema Video &amp; Pulse Short</span>
-          </label>
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="setSpatialSonic" checked />
-            <span>Lossless Spatial Sonic Audio Enhancement</span>
-          </label>
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="setPrivateLikes" />
-            <span>Keep My Liked Sonic Tracks &amp; Videos Private</span>
-          </label>
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="setVipStatus" />
-            <span>VIP Subscription Member Badge</span>
-          </label>
-        </div>
-
-        <div id="settingsStatus" class="form-err" style="color:#38bdf8;"></div>
-        <div style="display:flex;gap:10px;justify-content:space-between;margin-top:6px;">
-          <button type="submit" class="btn-gold-pill" style="flex:1;">Save Profile &amp; Settings</button>
-          <button type="button" id="logoutCreatorBtn" class="btn-crimson">Sign Out</button>
-        </div>
+        <button type="submit" class="accent-btn">Publish Now</button>
       </form>
     </div>
   </div>

@@ -1,6 +1,29 @@
 {
   "users": [
     {
+      "id": "usr_f043508b",
+      "name": "devalla janu",
+      "channelName": "MONTUNE_OFFICIAL.COM",
+      "email": "devallajanuu@gmail.com",
+      "bio": "Creator on MONTUNE",
+      "avatarUrl": "",
+      "likedMediaIds": [],
+      "settings": {
+        "autoplay": true,
+        "spatialSonic": true,
+        "privateLikes": false
+      },
+      "role": "creator",
+      "isVip": true,
+      "vipTier": "Gold VIP",
+      "vipSince": "2026-12-04T13:15:09.820Z",
+      "strikes": 0,
+      "suspended": false,
+      "suspendedReason": "",
+      "followers": 0,
+      "createdAt": "2026-12-04T13:15:09.820Z"
+    },
+    {
       "id": "usr_owner_01",
       "name": "MONTUNE Founder",
       "channelName": "MONTUNE Official",
@@ -26,6 +49,13 @@
   ],
   "media": [],
   "auditLogs": [
+    {
+      "id": "log_17e3ea45",
+      "time": "2026-12-04T13:15:09.820Z",
+      "actor": "devallajanuu@gmail.com",
+      "action": "USER_REGISTERED",
+      "detail": "Joined frontend as \"MONTUNE_OFFICIAL.COM\""
+    },
     {
       "id": "log_init",
       "time": "2026-12-04T12:44:57.357Z",

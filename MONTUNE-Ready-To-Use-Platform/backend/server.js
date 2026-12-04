@@ -1,636 +1,148 @@
-require("dotenv").config();
-const fs = require("fs");
-const path = require("path");
 const express = require("express");
-const cors = require("cors");
-const nodemailer = require("nodemailer");
-const crypto = require("crypto");
-const multer = require("multer");
+const path = require("path");
 
 const app = express();
-app.use(cors());
-app.use(express.json({ limit: "15mb" }));
-
-// SECURITY LOCK: Block public access to sensitive backend files, .env, and raw database JSON
-app.use((req, res, next) => {
-  const blocked = [".env", "server.js", "package.json", "package-lock.json", "/data", "montune-db.json"];
-  const lower = req.path.toLowerCase();
-  if (blocked.some((item) => lower.includes(item))) {
-    return res.status(403).json({ error: "Access Denied: Protected System File" });
-  }
-  next();
-});
-
-const UPLOAD_DIR = path.join(__dirname, "uploads");
-const MEDIA_UPLOAD_DIR = path.join(UPLOAD_DIR, "media");
-const AVATAR_UPLOAD_DIR = path.join(UPLOAD_DIR, "avatars");
-const DATA_DIR = path.join(__dirname, "data");
-const DB_FILE = path.join(DATA_DIR, "montune-db.json");
-const ENV_FILE = path.join(__dirname, ".env");
-
-[UPLOAD_DIR, MEDIA_UPLOAD_DIR, AVATAR_UPLOAD_DIR, DATA_DIR].forEach((dir) => {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-});
-
-app.use("/uploads/media", express.static(MEDIA_UPLOAD_DIR));
-app.use("/uploads/avatars", express.static(AVATAR_UPLOAD_DIR));
-
-// Serve only safe console/VIP UI assets (never server.js or .env)
-app.get(["/admin.css", "/style.css"], (req, res) => res.sendFile(path.join(__dirname, "style.css")));
-app.get(["/admin.js", "/script.js"], (req, res) => res.sendFile(path.join(__dirname, "script.js")));
-app.get("/vip.css", (req, res) => res.sendFile(path.join(__dirname, "vip.css")));
-app.get("/vip.js", (req, res) => res.sendFile(path.join(__dirname, "vip.js")));
-
-const FRONTEND_DIR = path.resolve(__dirname, "..", "frontend");
-if (fs.existsSync(FRONTEND_DIR)) {
-  app.use("/frontend", express.static(FRONTEND_DIR));
-}
-
-const PERMANENT_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "devallajan@gmail.com").trim().toLowerCase();
-
-if (!fs.existsSync(ENV_FILE)) {
-  fs.writeFileSync(
-    ENV_FILE,
-    "PORT=3000\nADMIN_EMAIL=devallajan@gmail.com\nEMAIL_USER=devallajan@gmail.com\nEMAIL_APP_PASSWORD=\n",
-    "utf8"
-  );
-}
-
-// Multer storage for video/audio uploads and profile avatars
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    if (file.fieldname === "avatarFile") return cb(null, AVATAR_UPLOAD_DIR);
-    return cb(null, MEDIA_UPLOAD_DIR);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname || "");
-    cb(null, `${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`);
-  }
-});
-
-const upload = multer({
-  storage,
-  limits: { fileSize: 2 * 1024 * 1024 * 1024 } // Up to 2GB for 2-hour Cinema uploads
-});
-
-function getAppPassword() {
-  if (fs.existsSync(ENV_FILE)) {
-    const raw = fs.readFileSync(ENV_FILE, "utf8");
-    const match = raw.match(/^EMAIL_APP_PASSWORD=(.*)$/m);
-    if (match && match[1]) {
-      return match[1].replace(/\s+/g, "").trim();
-    }
-  }
-  return (process.env.EMAIL_APP_PASSWORD || "").replace(/\s+/g, "").trim();
-}
-
-function saveAppPasswordToEnv(newPass) {
-  const clean = newPass.replace(/\s+/g, "").trim();
-  const content = [
-    "PORT=3000",
-    `ADMIN_EMAIL=${PERMANENT_ADMIN_EMAIL}`,
-    `EMAIL_USER=${PERMANENT_ADMIN_EMAIL}`,
-    `EMAIL_APP_PASSWORD=${clean}`
-  ].join("\n") + "\n";
-  fs.writeFileSync(ENV_FILE, content, "utf8");
-  process.env.EMAIL_USER = PERMANENT_ADMIN_EMAIL;
-  process.env.EMAIL_APP_PASSWORD = clean;
-}
-
-function loadDb() {
-  if (!fs.existsSync(DB_FILE)) {
-    const initial = {
-      users: [
-        {
-          id: "usr_owner_01",
-          name: "MONTUNE Founder",
-          channelName: "MONTUNE Official",
-          email: PERMANENT_ADMIN_EMAIL,
-          bio: "Official MONTUNE Founder & Creator Stage",
-          avatarUrl: "",
-          likedMediaIds: [],
-          settings: {
-            autoplay: true,
-            spatialSonic: true,
-            privateLikes: false
-          },
-          role: "owner",
-          isVip: true,
-          vipTier: "Founder Sovereign",
-          vipSince: new Date().toISOString(),
-          strikes: 0,
-          suspended: false,
-          suspendedReason: "",
-          followers: 1250,
-          createdAt: new Date().toISOString()
-        }
-      ],
-      media: [],
-      auditLogs: [
-        {
-          id: "log_init",
-          time: new Date().toISOString(),
-          actor: "SYSTEM",
-          action: "PLATFORM_INITIALIZED",
-          detail: "MONTUNE Platform Ready"
-        }
-      ]
-    };
-    fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), "utf8");
-    return initial;
-  }
-  try {
-    const parsed = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
-    parsed.users = parsed.users || [];
-    parsed.media = parsed.media || [];
-    parsed.auditLogs = parsed.auditLogs || [];
-    return parsed;
-  } catch {
-    return { users: [], media: [], auditLogs: [] };
-  }
-}
-
-function saveDb(db) {
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), "utf8");
-}
-
-function addAudit(db, actor, action, detail) {
-  db.auditLogs.unshift({
-    id: "log_" + crypto.randomBytes(4).toString("hex"),
-    time: new Date().toISOString(),
-    actor,
-    action,
-    detail
-  });
-  if (db.auditLogs.length > 200) db.auditLogs.length = 200;
-}
-
-const adminSessions = new Map();
-const emailOtpStore = new Map();
-
-function getValidAdminSession(req) {
-  const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
-  const session = adminSessions.get(token);
-  if (!session || Date.now() > session.expiresAt) {
-    if (token) adminSessions.delete(token);
-    return null;
-  }
-  return session;
-}
-
-function requireAdmin(req, res, next) {
-  const session = getValidAdminSession(req);
-  if (!session) {
-    return res.status(401).json({ error: "Admin login required." });
-  }
-  req.admin = session;
-  next();
-}
-
-app.get("/api/health", (req, res) => {
-  const pass = getAppPassword();
-  res.json({
-    ok: true,
-    permanentAdmin: "dxxxxxxxxn@gmail.com",
-    gmailConnected: pass.length >= 16
-  });
-});
-
-app.post("/api/admin/connect-gmail", (req, res) => {
-  const appPassword = (req.body.appPassword || "").replace(/\s+/g, "").trim();
-  if (appPassword.length < 16) {
-    return res.status(400).json({ error: "Please paste the 16-character Gmail App Password." });
-  }
-  saveAppPasswordToEnv(appPassword);
-  res.json({ success: true, gmailConnected: true });
-});
-
-app.post("/api/admin/send-email-otp", async (req, res) => {
-  const email = (req.body.email || PERMANENT_ADMIN_EMAIL).trim().toLowerCase();
-  if (email !== PERMANENT_ADMIN_EMAIL) {
-    return res.status(403).json({ error: "Restricted to dxxxxxxxxn@gmail.com" });
-  }
-
-  const appPass = getAppPassword();
-  if (appPass.length < 16) {
-    return res.status(400).json({
-      needGmailSetup: true,
-      error: "One-time Gmail connection required: paste your 16-character Gmail App Password below to activate OTP delivery."
-    });
-  }
-
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
-  emailOtpStore.set(email, { otp, expiresAt: Date.now() + 5 * 60 * 1000, attempts: 0 });
-
-  try {
-    const transporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: PERMANENT_ADMIN_EMAIL,
-        pass: appPass
-      }
-    });
-
-    await transporter.sendMail({
-      from: `"MONTUNE Security" <${PERMANENT_ADMIN_EMAIL}>`,
-      to: PERMANENT_ADMIN_EMAIL,
-      subject: "MONTUNE Backend Console — 6-Digit Login OTP",
-      text: `Your MONTUNE Backend Console OTP is ${otp}. Valid for 5 minutes.`,
-      html: `
-        <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:480px;margin:0 auto;padding:26px;border-radius:14px;background:#090b10;border:1px solid #43351b;color:#f5f2eb;">
-          <div style="font-size:11px;letter-spacing:2px;color:#d4af37;font-weight:700;">MONTUNE EXECUTIVE SECURITY</div>
-          <h2 style="margin:10px 0 12px;color:#ffffff;">Admin Login OTP</h2>
-          <p style="color:#b8b2a6;font-size:14px;">Enter this 6-digit code in your MONTUNE Backend Console:</p>
-          <div style="margin:18px 0;padding:16px;background:#141822;border:1px solid #d4af37;border-radius:10px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#ffe08a;">
-            ${otp}
-          </div>
-          <p style="color:#8c8578;font-size:12px;">Valid for 5 minutes. Delivered strictly to your Gmail inbox.</p>
-        </div>
-      `
-    });
-
-    const db = loadDb();
-    addAudit(db, PERMANENT_ADMIN_EMAIL, "OTP_SENT_GMAIL", "6-digit OTP delivered to Gmail inbox");
-    saveDb(db);
-    res.json({ success: true, expiresInSeconds: 300 });
-  } catch {
-    res.status(500).json({
-      needGmailSetup: true,
-      error: "Gmail rejected the App Password. Re-enter a valid 16-character Google App Password below."
-    });
-  }
-});
-
-app.post("/api/admin/verify-email-otp", (req, res) => {
-  const email = (req.body.email || PERMANENT_ADMIN_EMAIL).trim().toLowerCase();
-  const otp = (req.body.otp || "").trim();
-  if (email !== PERMANENT_ADMIN_EMAIL) return res.status(403).json({ error: "Unauthorized email." });
-
-  const record = emailOtpStore.get(email);
-  if (!record) return res.status(400).json({ error: "Click 'Send Gmail OTP' first." });
-  if (Date.now() > record.expiresAt) {
-    emailOtpStore.delete(email);
-    return res.status(400).json({ error: "OTP expired. Click 'Send Gmail OTP' again." });
-  }
-  if (record.otp !== otp) {
-    record.attempts += 1;
-    if (record.attempts >= 5) {
-      emailOtpStore.delete(email);
-      return res.status(429).json({ error: "Too many invalid attempts. Request a new OTP." });
-    }
-    return res.status(401).json({ error: "Incorrect 6-digit OTP." });
-  }
-
-  emailOtpStore.delete(email);
-  const token = crypto.randomBytes(32).toString("hex");
-  const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
-  adminSessions.set(token, { email, createdAt: Date.now(), expiresAt });
-
-  const db = loadDb();
-  addAudit(db, email, "ADMIN_LOGIN", "Admin unlocked console via Gmail OTP");
-  saveDb(db);
-  res.json({ success: true, token, email, expiresAt });
-});
-
-app.post("/api/admin/logout", (req, res) => {
-  const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
-  adminSessions.delete(token);
-  res.json({ success: true });
-});
-
-// Frontend Creator Registration / Sign In
-app.post("/api/frontend/users/register", (req, res) => {
-  const name = (req.body.name || "").trim();
-  const channelName = (req.body.channelName || name || "MONTUNE Creator").trim();
-  const email = (req.body.email || "").trim().toLowerCase();
-  const isVip = Boolean(req.body.isVip);
-  const vipTier = isVip ? (req.body.vipTier || "Gold VIP").trim() : "";
-
-  if (!email) return res.status(400).json({ error: "Email address is required." });
-
-  const db = loadDb();
-  let user = db.users.find((u) => u.email === email);
-  if (user) {
-    if (user.suspended) {
-      return res.status(403).json({
-        error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
-      });
-    }
-    user.likedMediaIds = user.likedMediaIds || [];
-    user.settings = user.settings || { autoplay: true, spatialSonic: true, privateLikes: false };
-    return res.json({ success: true, user });
-  }
-
-  const derivedName = name || email.split("@")[0];
-  user = {
-    id: "usr_" + crypto.randomBytes(4).toString("hex"),
-    name: derivedName,
-    channelName: channelName || derivedName,
-    email,
-    bio: "Creator on MONTUNE",
-    avatarUrl: "",
-    likedMediaIds: [],
-    settings: {
-      autoplay: true,
-      spatialSonic: true,
-      privateLikes: false
-    },
-    role: "creator",
-    isVip,
-    vipTier,
-    vipSince: isVip ? new Date().toISOString() : null,
-    strikes: 0,
-    suspended: false,
-    suspendedReason: "",
-    followers: 0,
-    createdAt: new Date().toISOString()
-  };
-
-  db.users.unshift(user);
-  addAudit(db, email, "USER_REGISTERED", `Joined frontend as "${user.channelName}"`);
-  saveDb(db);
-  res.json({ success: true, user });
-});
-
-// Update Creator Profile Photo, Channel Details & YouTube-Style Settings
-app.post("/api/frontend/users/profile", upload.single("avatarFile"), (req, res) => {
-  const email = (req.body.email || "").trim().toLowerCase();
-  if (!email) return res.status(400).json({ error: "Email is required." });
-
-  const db = loadDb();
-  const user = db.users.find((u) => u.email === email);
-  if (!user) return res.status(404).json({ error: "Creator account not found." });
-
-  if (req.body.name) user.name = req.body.name.trim();
-  if (req.body.channelName) user.channelName = req.body.channelName.trim();
-  if (typeof req.body.bio === "string") user.bio = req.body.bio.trim();
-  if (typeof req.body.isVip !== "undefined") {
-    const nextVip = req.body.isVip === "true" || req.body.isVip === true;
-    user.isVip = nextVip;
-    if (nextVip && !user.vipTier) user.vipTier = "Gold VIP";
-    if (nextVip && !user.vipSince) user.vipSince = new Date().toISOString();
-  }
-
-  user.settings = {
-    autoplay: req.body.autoplay === "true" || req.body.autoplay === true,
-    spatialSonic: req.body.spatialSonic === "true" || req.body.spatialSonic === true,
-    privateLikes: req.body.privateLikes === "true" || req.body.privateLikes === true
-  };
-
-  if (req.file) {
-    user.avatarUrl = `/uploads/avatars/${req.file.filename}`;
-  }
-
-  // Sync updated channel name across user's uploads
-  db.media.forEach((m) => {
-    if (m.uploaderEmail === email) {
-      m.channelName = user.channelName;
-      m.uploaderName = user.name;
-    }
-  });
-
-  addAudit(db, email, "PROFILE_UPDATED", `Updated profile/settings for "${user.channelName}"`);
-  saveDb(db);
-  res.json({ success: true, user });
-});
-
-// Frontend Feed
-app.get("/api/frontend/feed", (req, res) => {
-  const db = loadDb();
-  const suspendedEmails = new Set(db.users.filter((u) => u.suspended).map((u) => u.email));
-  res.json({
-    media: db.media.filter((m) => !suspendedEmails.has(m.uploaderEmail)),
-    creators: db.users.filter((u) => !u.suspended)
-  });
-});
-
-// Frontend Media Publish (Supports real multipart file upload + JSON fallback)
-app.post("/api/frontend/media", upload.single("mediaFile"), (req, res) => {
-  const uploaderEmail = (req.body.uploaderEmail || "").trim().toLowerCase();
-  const title = (req.body.title || "").trim();
-  const description = (req.body.description || "").trim();
-  const durationSeconds = Number(req.body.durationSeconds || 0);
-  const requestedType = (req.body.type || "auto").trim().toLowerCase();
-  let mediaUrl = (req.body.mediaUrl || "").trim();
-  let mimeType = "";
-
-  if (req.file) {
-    mediaUrl = `/uploads/media/${req.file.filename}`;
-    mimeType = req.file.mimetype || "";
-  }
-
-  if (!uploaderEmail || !title) return res.status(400).json({ error: "Uploader email and title are required." });
-  if (durationSeconds <= 0 || durationSeconds > 7200) {
-    return res.status(400).json({ error: "Duration must be between 1s and 7200s (2 hours)." });
-  }
-
-  const db = loadDb();
-  const uploader = db.users.find((u) => u.email === uploaderEmail);
-  if (!uploader) return res.status(404).json({ error: "Sign in on the frontend first." });
-  if (uploader.suspended) {
-    return res.status(403).json({
-      error: `Upload blocked: "${uploader.channelName}" is suspended (${uploader.suspendedReason || "Admin Strike"}).`
-    });
-  }
-
-  let type = "video";
-  if (requestedType === "music" || mimeType.startsWith("audio/")) type = "music";
-  else if (requestedType === "short" || durationSeconds < 90) type = "short";
-
-  const item = {
-    id: "med_" + crypto.randomBytes(4).toString("hex"),
-    title,
-    description,
-    type,
-    durationSeconds,
-    mediaUrl,
-    mimeType,
-    uploaderId: uploader.id,
-    uploaderName: uploader.name,
-    channelName: uploader.channelName,
-    uploaderEmail: uploader.email,
-    views: 0,
-    likes: 0,
-    createdAt: new Date().toISOString()
-  };
-
-  db.media.unshift(item);
-  addAudit(db, uploader.email, "MEDIA_UPLOADED", `${type.toUpperCase()}: "${title}"`);
-  saveDb(db);
-  res.json({ success: true, item });
-});
-
-// Toggle Like & Sync with Creator's Liked Sonic / Video Library
-app.post("/api/frontend/media/:id/like", (req, res) => {
-  const db = loadDb();
-  const item = db.media.find((m) => m.id === req.params.id);
-  if (!item) return res.status(404).json({ error: "Media not found." });
-
-  const email = (req.body?.email || "").trim().toLowerCase();
-  let likedMediaIds = null;
-
-  if (email) {
-    const user = db.users.find((u) => u.email === email);
-    if (user) {
-      user.likedMediaIds = user.likedMediaIds || [];
-      const idx = user.likedMediaIds.indexOf(item.id);
-      if (idx >= 0) {
-        user.likedMediaIds.splice(idx, 1);
-        item.likes = Math.max(0, (item.likes || 0) - 1);
-      } else {
-        user.likedMediaIds.push(item.id);
-        item.likes = (item.likes || 0) + 1;
-      }
-      likedMediaIds = user.likedMediaIds;
-    } else {
-      item.likes = (item.likes || 0) + 1;
-    }
-  } else {
-    item.likes = (item.likes || 0) + 1;
-  }
-
-  item.views = (item.views || 0) + 1;
-  saveDb(db);
-  res.json({ success: true, likes: item.likes, likedMediaIds });
-});
-
-// Strict Removal Rule: Only original uploader OR logged-in Admin can remove
-app.delete("/api/media/:id", (req, res) => {
-  const db = loadDb();
-  const idx = db.media.findIndex((m) => m.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ error: "Media not found." });
-
-  const mediaItem = db.media[idx];
-  const adminSession = getValidAdminSession(req);
-  const requesterEmail = (req.headers["x-uploader-email"] || req.body?.uploaderEmail || "").trim().toLowerCase();
-
-  const isAdmin = Boolean(adminSession);
-  const isOriginalUploader = Boolean(requesterEmail && requesterEmail === mediaItem.uploaderEmail);
-
-  if (!isAdmin && !isOriginalUploader) {
-    return res.status(403).json({
-      error: "Only the original uploader or the logged-in admin can remove this item."
-    });
-  }
-
-  const [removed] = db.media.splice(idx, 1);
-  if (removed.mediaUrl && removed.mediaUrl.startsWith("/uploads/media/")) {
-    const diskPath = path.join(__dirname, removed.mediaUrl.replace(/^\//, ""));
-    if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
-  }
-  addAudit(db, isAdmin ? adminSession.email : requesterEmail, "MEDIA_REMOVED", `Removed "${removed.title}"`);
-  saveDb(db);
-  res.json({ success: true });
-});
-
-// VIP Members API
-app.get("/api/vip/members", (req, res) => {
-  const db = loadDb();
-  const vipMembers = db.users
-    .filter((u) => u.isVip && !u.suspended)
-    .map((u) => ({
-      id: u.id,
-      name: u.name,
-      channelName: u.channelName,
-      avatarUrl: u.avatarUrl || "",
-      vipTier: u.vipTier || "Gold VIP",
-      vipSince: u.vipSince || u.createdAt,
-      followers: u.followers || 0,
-      uploadsCount: db.media.filter((m) => m.uploaderEmail === u.email).length
-    }));
-  res.json({ vipMembers });
-});
-
-// Admin-Only Endpoints
-app.get("/api/admin/overview", requireAdmin, (req, res) => {
-  const db = loadDb();
-  res.json({
-    metrics: {
-      registeredUsers: db.users.length,
-      totalMedia: db.media.length,
-      videos: db.media.filter((m) => m.type === "video").length,
-      shorts: db.media.filter((m) => m.type === "short").length,
-      music: db.media.filter((m) => m.type === "music").length,
-      vipCount: db.users.filter((u) => u.isVip).length,
-      suspendedCount: db.users.filter((u) => u.suspended).length
-    },
-    users: db.users,
-    media: db.media,
-    auditLogs: db.auditLogs
-  });
-});
-
-app.get("/api/admin/users/search", requireAdmin, (req, res) => {
-  const q = (req.query.q || "").trim().toLowerCase();
-  const db = loadDb();
-  if (!q) return res.json({ users: db.users });
-  const users = db.users.filter((u) => {
-    const status = u.suspended ? "suspended" : "active";
-    const vip = u.isVip ? `vip ${(u.vipTier || "").toLowerCase()}` : "standard";
-    return (
-      u.id.toLowerCase().includes(q) ||
-      u.name.toLowerCase().includes(q) ||
-      (u.channelName || "").toLowerCase().includes(q) ||
-      u.email.toLowerCase().includes(q) ||
-      status.includes(q) ||
-      vip.includes(q)
-    );
-  });
-  res.json({ users });
-});
-
-app.post("/api/admin/users/:id/strike", requireAdmin, (req, res) => {
-  const reason = (req.body.reason || "Policy Violation Strike").trim();
-  const db = loadDb();
-  const user = db.users.find((u) => u.id === req.params.id);
-  if (!user) return res.status(404).json({ error: "User not found." });
-  if (user.email === PERMANENT_ADMIN_EMAIL) {
-    return res.status(400).json({ error: "Cannot strike the permanent owner account." });
-  }
-
-  user.strikes = (user.strikes || 0) + 1;
-  user.suspended = true;
-  user.suspendedReason = reason;
-
-  addAudit(db, req.admin.email, "CHANNEL_STRIKE_SUSPENDED", `Strike #${user.strikes} -> Suspended "${user.channelName}"`);
-  saveDb(db);
-  res.json({ success: true, user });
-});
-
-app.post("/api/admin/users/:id/unsuspend", requireAdmin, (req, res) => {
-  const db = loadDb();
-  const user = db.users.find((u) => u.id === req.params.id);
-  if (!user) return res.status(404).json({ error: "User not found." });
-  user.suspended = false;
-  user.suspendedReason = "";
-  addAudit(db, req.admin.email, "CHANNEL_UNSUSPENDED", `Reinstated "${user.channelName}"`);
-  saveDb(db);
-  res.json({ success: true, user });
-});
-
-app.post("/api/admin/users/:id/vip", requireAdmin, (req, res) => {
-  const isVip = Boolean(req.body.isVip);
-  const db = loadDb();
-  const user = db.users.find((u) => u.id === req.params.id);
-  if (!user) return res.status(404).json({ error: "User not found." });
-  user.isVip = isVip;
-  user.vipTier = isVip ? (req.body.vipTier || "Diamond VIP") : "";
-  if (isVip && !user.vipSince) user.vipSince = new Date().toISOString();
-  addAudit(db, req.admin.email, isVip ? "VIP_GRANTED" : "VIP_REVOKED", `${user.channelName}`);
-  saveDb(db);
-  res.json({ success: true, user });
-});
-
-app.get(["/", "/admin"], (req, res) => res.sendFile(path.join(__dirname, "admin.html")));
-app.get(["/vip", "/vip-members"], (req, res) => res.sendFile(path.join(__dirname, "vip.html")));
-app.get("/frontend", (req, res) => {
-  if (fs.existsSync(path.join(FRONTEND_DIR, "index.html"))) {
-    return res.sendFile(path.join(FRONTEND_DIR, "index.html"));
-  }
-  res.status(404).send("Frontend index.html not found.");
-});
-
 const PORT = process.env.PORT || 3000;
+
+app.use(express.json());
+
+const frontendDir = path.join(__dirname, "..", "frontend");
+app.use("/frontend", express.static(frontendDir));
+
+app.get("/admin", (_req, res) => {
+  res.sendFile(path.join(frontendDir, "admin.html"));
+});
+
+app.get("/vip", (_req, res) => {
+  res.sendFile(path.join(frontendDir, "vip.html"));
+});
+
+const channels = [
+  {
+    id: "ch_arjun",
+    name: "Arjun Cinema Studio",
+    handle: "@arjuncinema",
+    bio: "Indie short films, 4K visual stories & soundscapes on MONTUNE.",
+    bannerGradient: "linear-gradient(120deg, #ff3b5c, #6c5ce7)",
+    followers: 1420
+  },
+  {
+    id: "ch_meera",
+    name: "Meera Sonic Lab",
+    handle: "@meerasonic",
+    bio: "Spatial audio tracks, synth sessions & late-night beats.",
+    bannerGradient: "linear-gradient(120deg, #00b894, #0984e3)",
+    followers: 980
+  },
+  {
+    id: "ch_pulse",
+    name: "Pulse Daily Clips",
+    handle: "@pulsedaily",
+    bio: "Fast vertical Pulse Shorts under 90 seconds every day.",
+    bannerGradient: "linear-gradient(120deg, #e17055, #d63031)",
+    followers: 2310
+  }
+];
+
+let uploads = [
+  {
+    id: "vid_1",
+    title: "Midnight Monsoon in Hyderabad (4K Cinema)",
+    category: "cinema",
+    duration: "14:22",
+    views: 4820,
+    channelId: "ch_arjun",
+    description: "Shot across old city streets with ambient rain audio."
+  },
+  {
+    id: "vid_2",
+    title: "Analog Synth Rain Session",
+    category: "music",
+    duration: "04:15",
+    views: 1930,
+    channelId: "ch_meera",
+    description: "Spatial stereo mix recorded live."
+  },
+  {
+    id: "vid_3",
+    title: "60-Second Street Chai Timelapse",
+    category: "shorts",
+    duration: "00:58",
+    views: 8450,
+    channelId: "ch_pulse",
+    description: "Quick vertical Pulse Short."
+  },
+  {
+    id: "vid_4",
+    title: "Neon Highway Drive — Extended Cut",
+    category: "cinema",
+    duration: "28:10",
+    views: 3190,
+    channelId: "ch_arjun",
+    description: "Full-length night drive cinema release."
+  }
+];
+
+app.get("/api/channels", (req, res) => {
+  const q = String(req.query.q || "").trim().toLowerCase();
+  if (!q) return res.json(channels);
+  const filtered = channels.filter(
+    (c) =>
+      c.name.toLowerCase().includes(q) ||
+      c.handle.toLowerCase().includes(q) ||
+      (c.bio && c.bio.toLowerCase().includes(q))
+  );
+  res.json(filtered);
+});
+
+app.get("/api/channels/:id", (req, res) => {
+  const channel = channels.find((c) => c.id === req.params.id);
+  if (!channel) return res.status(404).json({ error: "Channel not found" });
+  const channelUploads = uploads.filter((u) => u.channelId === channel.id);
+  res.json({ channel, uploads: channelUploads });
+});
+
+app.post("/api/channels/:id/follow", (req, res) => {
+  const channel = channels.find((c) => c.id === req.params.id);
+  if (!channel) return res.status(404).json({ error: "Channel not found" });
+  const follow = Boolean(req.body && req.body.follow);
+  channel.followers = Math.max(0, channel.followers + (follow ? 1 : -1));
+  res.json({ id: channel.id, followers: channel.followers, following: follow });
+});
+
+app.get("/api/uploads", (req, res) => {
+  const channelId = String(req.query.channelId || "").trim();
+  const list = channelId ? uploads.filter((u) => u.channelId === channelId) : uploads;
+  res.json(list);
+});
+
+app.post("/api/uploads", (req, res) => {
+  const { title, channelId, category, duration, description } = req.body || {};
+  if (!title || !channelId) {
+    return res.status(400).json({ error: "title and channelId are required" });
+  }
+  const item = {
+    id: "vid_" + Date.now(),
+    title: String(title),
+    channelId: String(channelId),
+    category: String(category || "cinema"),
+    duration: String(duration || "02:00"),
+    description: String(description || ""),
+    views: 1
+  };
+  uploads.unshift(item);
+  res.status(201).json(item);
+});
+
+app.delete("/api/uploads/:id", (req, res) => {
+  uploads = uploads.filter((u) => u.id !== req.params.id);
+  res.json({ ok: true });
+});
+
+app.get("/", (_req, res) => {
+  res.redirect("/frontend");
+});
+
 app.listen(PORT, () => {
   console.log(`MONTUNE Backend Console : http://localhost:${PORT}/admin`);
   console.log(`MONTUNE VIP Lounge      : http://localhost:${PORT}/vip`);

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MONTUNE — Backend Admin Console</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" onclick="location.href='/frontend'">
+      <span class="brand-badge">M</span>
+      <span class="brand-name">MONTUNE ADMIN</span>
+    </div>
+    <div class="topbar-actions">
+      <a href="/frontend" class="pill-btn link-pill">← Back to Frontend</a>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <h2 class="sub-heading">Platform Channels &amp; Releases Overview</h2>
+    <p class="muted-text" style="margin-bottom:16px;">Manage active creator channels and published releases on MONTUNE.</p>
+    <div id="adminStats" class="channels-grid" style="margin-bottom:20px;"></div>
+    <h3 class="sub-heading">Published Releases</h3>
+    <div id="adminUploadsList" class="channels-grid"></div>
+  </main>
+
+  <script>
+    async function loadAdmin() {
+      const [chRes, upRes] = await Promise.all([fetch('/api/channels'), fetch('/api/uploads')]);
+      const channels = await chRes.json();
+      const uploads = await upRes.json();
+
+      document.getElementById('adminStats').innerHTML = `
+        <div class="channel-card"><div><div class="channel-card-name">${channels.length} Active Channels</div><div class="channel-card-sub">Creators indexed in search</div></div></div>
+        <div class="channel-card"><div><div class="channel-card-name">${uploads.length} Total Releases</div><div class="channel-card-sub">Cinema, Shorts & Music</div></div></div>
+      `;
+
+      const list = document.getElementById('adminUploadsList');
+      list.innerHTML = '';
+      uploads.forEach((u) => {
+        const card = document.createElement('div');
+        card.className = 'channel-card';
+        card.innerHTML = `
+          <div>
+            <div class="channel-card-name">${u.title}</div>
+            <div class="channel-card-sub">${u.category.toUpperCase()} • ${u.duration} • Channel: ${u.channelId}</div>
+          </div>
+          <button class="follow-btn" data-id="${u.id}">Delete</button>
+        `;
+        card.querySelector('button').onclick = async () => {
+          await fetch('/api/uploads/' + encodeURIComponent(u.id), { method: 'DELETE' });
+          loadAdmin();
+        };
+        list.appendChild(card);
+      });
+    }
+    loadAdmin();
+  </script>
+</body>
+</html>
