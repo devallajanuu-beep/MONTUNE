@@ -3,210 +3,177 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONTUNE — Cinema, Pulse Shorts, Music &amp; Creators</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>MONTUNE — Channels &amp; Media</title>
+  <link rel="stylesheet" href="/frontend/style.css" />
 </head>
 <body>
-  <!-- Top Navigation Bar (YouTube-style) -->
-  <header class="yt-topbar">
-    <div class="yt-left">
-      <button id="menuToggleBtn" class="icon-btn" title="Toggle Menu">☰</button>
-      <div class="brand" id="homeLogoBtn" title="MONTUNE Home">
-        <span class="brand-badge">▶</span>
-        <span class="brand-name">MONTUNE</span>
-      </div>
+  <header class="topbar">
+    <div class="brand" id="homeLogoBtn" title="MONTUNE Home">
+      <span class="brand-mark">M</span>
+      <span class="brand-title">MONTUNE</span>
     </div>
 
-    <div class="yt-center">
-      <div class="search-box">
-        <input
-          type="search"
-          id="globalSearchInput"
-          placeholder="Search videos, creators, or @handles..."
-          autocomplete="off"
-        />
-        <button id="clearSearchBtn" class="clear-btn hidden" title="Clear">✕</button>
-        <button id="searchSubmitBtn" class="search-btn" title="Search">🔍</button>
-      </div>
+    <div class="search-bar">
+      <input
+        type="search"
+        id="globalSearchInput"
+        placeholder="Search uploaders, @handles, or releases..."
+        autocomplete="off"
+      />
+      <button id="clearSearchBtn" class="icon-clear hidden" title="Clear">✕</button>
     </div>
 
-    <div class="yt-right">
-      <button id="openPublishBtn" class="create-btn">+ Create / Publish</button>
-      <button id="myChannelNavBtn" class="pill-btn hidden">My Channel</button>
-      <button id="openAccountBtn" class="signin-btn">Sign In / Channel</button>
-      <a href="/vip" class="pill-btn link-pill">VIP</a>
-      <a href="/admin" class="pill-btn link-pill">Admin</a>
+    <div class="top-actions">
+      <button id="openPublishBtn" class="btn-primary">+ Publish</button>
+      <button id="myChannelBtn" class="btn-ghost hidden">My Channel</button>
+      <button id="openAccountBtn" class="btn-ghost">Channel Account</button>
     </div>
   </header>
 
-  <!-- Followed MONTUNE Channels Circle Strip -->
-  <section class="following-circles-bar" aria-label="Followed MONTUNE Channels">
-    <div class="circles-header">
-      <span class="circles-title">Following Channels</span>
-      <span id="followingCountBadge" class="badge-pill">0</span>
+  <!-- Circular Strip of Followed MONTUNE Channels -->
+  <section class="circles-strip" aria-label="Followed Channels">
+    <div class="circles-head">
+      <span>Following Circles</span>
+      <span id="followingCountBadge" class="count-pill">0</span>
     </div>
-    <div id="followedCirclesRow" class="circles-scroll-row"></div>
+    <div id="followedCirclesRow" class="circles-row"></div>
   </section>
 
-  <!-- App Shell -->
-  <div class="yt-shell">
-    <!-- Left Sidebar -->
-    <aside id="leftSidebar" class="yt-sidebar">
-      <button class="side-link active" data-nav="home">🏠 Home</button>
-      <button class="side-link" data-nav="shorts">⚡ Pulse Shorts</button>
-      <button class="side-link" data-nav="music">🎵 Sonic Music</button>
-      <button class="side-link" data-nav="following">⭕ Following</button>
-      <hr class="side-divider" />
-      <div class="side-section-label">SUBSCRIPTIONS</div>
-      <div id="sidebarFollowedList" class="sidebar-subs-list"></div>
-    </aside>
+  <!-- Main Feed View -->
+  <main id="feedView" class="container">
+    <div class="filter-row">
+      <button class="chip active" data-filter="all">All</button>
+      <button class="chip" data-filter="cinema">Cinema</button>
+      <button class="chip" data-filter="shorts">Pulse Shorts</button>
+      <button class="chip" data-filter="music">Sonic Music</button>
+      <button class="chip" data-filter="following">Following Only</button>
+    </div>
 
-    <!-- Main Content Area -->
-    <main class="yt-main">
-      <!-- HOME / SEARCH FEED VIEW -->
-      <div id="feedView">
-        <div class="chip-bar">
-          <button class="filter-chip active" data-filter="all">All</button>
-          <button class="filter-chip" data-filter="cinema">Cinema</button>
-          <button class="filter-chip" data-filter="shorts">Pulse Shorts</button>
-          <button class="filter-chip" data-filter="music">Sonic Music</button>
+    <section id="searchChannelsSection" class="block hidden">
+      <h2 class="heading">Matching Channels</h2>
+      <div id="searchChannelsGrid" class="channels-grid"></div>
+    </section>
+
+    <section class="block">
+      <h2 id="feedHeading" class="heading">Recent Releases</h2>
+      <div id="mediaGrid" class="media-grid"></div>
+    </section>
+  </main>
+
+  <!-- Individual Channel Profile View -->
+  <section id="channelProfileView" class="container hidden">
+    <button id="backToFeedBtn" class="btn-ghost back-btn">← Back</button>
+
+    <div id="channelBanner" class="profile-banner"></div>
+
+    <div class="profile-card">
+      <div id="channelAvatarLarge" class="avatar-lg"></div>
+      <div class="profile-info">
+        <div class="profile-name-row">
+          <h1 id="channelDisplayName">Creator</h1>
+          <span id="channelHandleText" class="handle">@handle</span>
         </div>
-
-        <!-- Matching Users / Channels when searching -->
-        <section id="searchChannelsSection" class="search-channels-block hidden">
-          <h2 class="section-title">Channels &amp; Uploaders</h2>
-          <div id="searchChannelsGrid" class="channels-search-grid"></div>
-        </section>
-
-        <!-- Video / Audio Feed Grid -->
-        <section>
-          <h2 id="feedHeading" class="section-title">Recommended Releases</h2>
-          <div id="mediaGrid" class="video-grid"></div>
-        </section>
+        <p id="channelBioText" class="bio"></p>
+        <div class="stats">
+          <span><strong id="channelFollowersCount">0</strong> Followers</span>
+          <span>•</span>
+          <span><strong id="channelUploadsCount">0</strong> Uploads</span>
+          <span>•</span>
+          <span><strong id="channelViewsCount">0</strong> Views</span>
+        </div>
       </div>
+      <button id="channelFollowToggleBtn" class="btn-primary">Follow</button>
+    </div>
 
-      <!-- INDIVIDUAL USER / CHANNEL PROFILE PAGE (YouTube Channel Layout) -->
-      <section id="channelProfileView" class="channel-page hidden">
-        <div class="channel-top-nav">
-          <button id="backToFeedBtn" class="pill-btn">← Back to Home</button>
-        </div>
+    <div class="filter-row">
+      <button class="tab-btn active" data-tab="all">All</button>
+      <button class="tab-btn" data-tab="cinema">Cinema</button>
+      <button class="tab-btn" data-tab="shorts">Shorts</button>
+      <button class="tab-btn" data-tab="music">Music</button>
+    </div>
 
-        <div id="channelBanner" class="channel-banner"></div>
+    <div id="channelMediaGrid" class="media-grid"></div>
+  </section>
 
-        <div class="channel-header">
-          <div id="channelAvatarLarge" class="channel-avatar-xl"></div>
-          <div class="channel-details">
-            <h1 id="channelDisplayName">Channel Name</h1>
-            <div class="channel-meta-line">
-              <span id="channelHandleText">@handle</span>
-              <span>•</span>
-              <span><strong id="channelFollowersCount">0</strong> followers</span>
-              <span>•</span>
-              <span><strong id="channelUploadsCount">0</strong> videos</span>
-              <span>•</span>
-              <span><strong id="channelViewsCount">0</strong> views</span>
-            </div>
-            <p id="channelBioText" class="channel-bio"></p>
-          </div>
-          <div class="channel-actions">
-            <button id="channelFollowToggleBtn" class="subscribe-btn">Follow</button>
-          </div>
-        </div>
-
-        <div class="channel-tabs">
-          <button class="channel-tab active" data-tab="all">Home / All</button>
-          <button class="channel-tab" data-tab="cinema">Videos</button>
-          <button class="channel-tab" data-tab="shorts">Pulse Shorts</button>
-          <button class="channel-tab" data-tab="music">Music</button>
-        </div>
-
-        <div id="channelMediaGrid" class="video-grid"></div>
-      </section>
-    </main>
-  </div>
-
-  <!-- Watch / Player Modal -->
+  <!-- Player Modal -->
   <div id="playerModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card player-modal-card">
-      <button id="closePlayerBtn" class="modal-close">✕</button>
-      <div id="playerScreen" class="player-screen"></div>
-      <h2 id="playerTitle" class="player-title"></h2>
-      <div class="player-channel-bar">
-        <div id="playerUploaderChip" class="player-uploader-chip" title="Open Channel Profile">
-          <div id="playerUploaderAvatar" class="mini-avatar"></div>
-          <div>
-            <div id="playerUploaderName" class="uploader-name-bold"></div>
-            <div id="playerUploaderSubs" class="muted-small"></div>
-          </div>
-        </div>
-        <button id="playerFollowBtn" class="subscribe-btn">Follow</button>
+    <div class="modal-box modal-wide">
+      <button id="closePlayerBtn" class="modal-x">✕</button>
+      <div id="playerScreen" class="player-box"></div>
+      <h2 id="playerTitle"></h2>
+      <div class="player-meta-bar">
+        <button id="playerUploaderChip" class="uploader-pill">
+          <span id="playerUploaderAvatar" class="avatar-xs"></span>
+          <span id="playerUploaderName"></span>
+        </button>
+        <button id="playerFollowBtn" class="btn-primary">Follow</button>
       </div>
-      <div id="playerStatsText" class="muted-small"></div>
-      <p id="playerDesc" class="player-desc"></p>
+      <div id="playerStatsText" class="muted"></div>
+      <p id="playerDesc" class="muted"></p>
     </div>
   </div>
 
-  <!-- Publish Release Modal -->
+  <!-- Publish Modal -->
   <div id="publishModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <button id="closePublishBtn" class="modal-close">✕</button>
-      <h3>Publish to Your MONTUNE Channel</h3>
-      <form id="publishForm" class="stack-form">
+    <div class="modal-box">
+      <button id="closePublishBtn" class="modal-x">✕</button>
+      <h3>Publish Release</h3>
+      <form id="publishForm" class="form-stack">
         <label>
           <span>Title</span>
-          <input type="text" id="pubTitle" required placeholder="Video or track title" />
+          <input type="text" id="pubTitle" required placeholder="Release title" />
         </label>
-        <div class="two-col">
+        <div class="grid-2">
           <label>
             <span>Category</span>
             <select id="pubCategory">
-              <option value="cinema">Cinema (Up to 2 hrs)</option>
-              <option value="shorts">Pulse Shorts (&lt; 1:30)</option>
+              <option value="cinema">Cinema</option>
+              <option value="shorts">Pulse Shorts</option>
               <option value="music">Sonic Music</option>
             </select>
           </label>
           <label>
-            <span>Duration (MM:SS)</span>
-            <input type="text" id="pubDuration" value="04:20" required />
+            <span>Duration</span>
+            <input type="text" id="pubDuration" value="03:30" required />
           </label>
         </div>
         <label>
-          <span>Media URL (MP4 / MP3 / YouTube / Direct Link — optional)</span>
+          <span>Media URL (optional)</span>
           <input type="url" id="pubMediaUrl" placeholder="https://..." />
         </label>
         <label>
-          <span>Description &amp; Captions</span>
-          <textarea id="pubDescription" rows="3" placeholder="Tell viewers about this upload..."></textarea>
+          <span>Description</span>
+          <textarea id="pubDescription" rows="3" placeholder="About this release..."></textarea>
         </label>
-        <button type="submit" class="subscribe-btn">Publish Release</button>
+        <button type="submit" class="btn-primary">Publish</button>
       </form>
     </div>
   </div>
 
-  <!-- Sign In / Create Channel Modal (Settings Menu Style) -->
+  <!-- Channel Account Modal -->
   <div id="accountModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <button id="closeAccountBtn" class="modal-close">✕</button>
-      <h3>Your MONTUNE Creator Account</h3>
-      <p class="muted-small">Create or switch your MONTUNE channel so other users can search your name, follow you, and view your channel page.</p>
-      <form id="accountForm" class="stack-form">
+    <div class="modal-box">
+      <button id="closeAccountBtn" class="modal-x">✕</button>
+      <h3>Channel Profile</h3>
+      <p class="muted">Set your display name and @handle so others can find and follow your channel.</p>
+      <form id="accountForm" class="form-stack">
         <label>
-          <span>Channel / Display Name</span>
-          <input type="text" id="accName" required placeholder="e.g. Janardhan Studio" />
+          <span>Channel Name</span>
+          <input type="text" id="accName" required placeholder="Your channel name" />
         </label>
         <label>
-          <span>Unique @Handle</span>
-          <input type="text" id="accHandle" required placeholder="e.g. @janardhan" />
+          <span>@Handle</span>
+          <input type="text" id="accHandle" required placeholder="@yourhandle" />
         </label>
         <label>
-          <span>Channel Bio</span>
-          <textarea id="accBio" rows="2" placeholder="Short description of your channel..."></textarea>
+          <span>Bio</span>
+          <textarea id="accBio" rows="2" placeholder="What do you share on MONTUNE?"></textarea>
         </label>
-        <button type="submit" class="subscribe-btn">Save &amp; Activate Channel</button>
+        <button type="submit" class="btn-primary">Save Channel</button>
       </form>
     </div>
   </div>
 
-  <script src="script.js"></script>
+  <script src="/frontend/script.js"></script>
 </body>
 </html>

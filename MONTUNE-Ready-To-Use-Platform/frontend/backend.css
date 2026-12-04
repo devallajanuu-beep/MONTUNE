@@ -1,13 +1,13 @@
 :root {
   --bg: #0b0e14;
   --panel: #131822;
-  --panel-alt: #1b2230;
-  --border: #283246;
+  --panel-alt: #1a2130;
+  --border: #263044;
   --text: #f3f6fc;
   --muted: #93a1bc;
-  --primary: #3ea6ff;
-  --danger: #ff3b5c;
-  --success: #00c896;
+  --accent: #38bdf8;
+  --accent-2: #818cf8;
+  --danger: #f43f5e;
 }
 
 * {
@@ -27,7 +27,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 22px;
+  padding: 14px 24px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
@@ -37,15 +37,16 @@ body {
   align-items: center;
   gap: 10px;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
 }
 
 .admin-badge {
-  background: var(--danger);
-  color: #fff;
-  padding: 4px 9px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #071019;
+  padding: 4px 10px;
   border-radius: 6px;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
+  font-weight: 800;
 }
 
 .admin-nav-btn {
@@ -60,23 +61,23 @@ body {
 }
 
 .admin-container {
-  max-width: 1140px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 22px;
+  padding: 24px;
 }
 
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
+  gap: 16px;
   margin-bottom: 24px;
 }
 
 .kpi-card {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 16px;
+  border-radius: 14px;
+  padding: 18px;
 }
 
 .kpi-label {
@@ -86,22 +87,22 @@ body {
 }
 
 .kpi-value {
-  font-size: 1.65rem;
+  font-size: 1.7rem;
   font-weight: 800;
-  color: var(--primary);
+  color: var(--accent);
 }
 
 .panel-box {
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 18px;
+  border-radius: 14px;
+  padding: 20px;
   margin-bottom: 20px;
 }
 
 .panel-box h2 {
   font-size: 1.05rem;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .data-table {
@@ -112,7 +113,7 @@ body {
 .data-table th,
 .data-table td {
   text-align: left;
-  padding: 10px 12px;
+  padding: 11px 12px;
   border-bottom: 1px solid var(--border);
   font-size: 0.9rem;
 }
@@ -130,7 +131,7 @@ body {
   background: var(--danger);
   color: #fff;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 6px 12px;
   cursor: pointer;
   font-weight: 600;

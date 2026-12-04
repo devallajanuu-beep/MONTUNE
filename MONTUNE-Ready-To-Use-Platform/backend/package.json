@@ -1,7 +1,7 @@
 {
   "name": "montune-backend",
-  "version": "1.5.0",
-  "description": "MONTUNE Real-User Platform with YouTube-style Channel Discovery & Followed Circles",
+  "version": "1.6.0",
+  "description": "MONTUNE Platform v6 — Clean Channel Profiles, Following Circles & Fixed Backend CSS",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

@@ -39,6 +39,15 @@ function writeDb(db) {
 
 app.use("/frontend", express.static(frontendDir));
 
+// Direct stylesheet fallbacks so /admin and /vip always load CSS
+app.get("/backend.css", (_req, res) => {
+  res.sendFile(path.join(frontendDir, "backend.css"));
+});
+
+app.get("/style.css", (_req, res) => {
+  res.sendFile(path.join(frontendDir, "style.css"));
+});
+
 app.get("/admin", (_req, res) => {
   res.sendFile(path.join(frontendDir, "admin.html"));
 });
@@ -47,91 +56,76 @@ app.get("/vip", (_req, res) => {
   res.sendFile(path.join(frontendDir, "vip.html"));
 });
 
-// Full real platform state (users/channels, uploads, follows)
 app.get("/api/state", (_req, res) => {
   res.json(readDb());
 });
 
-// Create or update a real MONTUNE user channel
 app.post("/api/users", (req, res) => {
   const { id, name, handle, bio } = req.body || {};
   if (!name || !handle) {
     return res.status(400).json({ error: "Name and @handle are required" });
   }
-
   const db = readDb();
-  const cleanHandle = handle.startsWith("@") ? handle : `@${handle}`;
+  const cleanHandle = handle.startsWith("@") ? handle.trim() : `@${handle.trim()}`;
   let user =
     (id && db.users.find((u) => u.id === id)) ||
     db.users.find((u) => u.handle.toLowerCase() === cleanHandle.toLowerCase());
 
   if (user) {
     user.name = String(name).trim();
-    user.handle = cleanHandle.trim();
+    user.handle = cleanHandle;
     user.bio = String(bio || "").trim();
   } else {
     user = {
       id: "usr_" + Date.now(),
       name: String(name).trim(),
-      handle: cleanHandle.trim(),
+      handle: cleanHandle,
       bio: String(bio || "").trim(),
       createdAt: new Date().toISOString()
     };
     db.users.push(user);
   }
-
   writeDb(db);
   res.json({ user, users: db.users });
 });
 
-// Toggle follow between two real MONTUNE users
 app.post("/api/follow", (req, res) => {
   const { followerId, targetUserId } = req.body || {};
   if (!followerId || !targetUserId || followerId === targetUserId) {
     return res.status(400).json({ error: "Valid followerId and targetUserId required" });
   }
-
   const db = readDb();
   const idx = db.follows.findIndex(
     (f) => f.followerId === followerId && f.targetUserId === targetUserId
   );
-
-  if (idx >= 0) {
-    db.follows.splice(idx, 1);
-  } else {
-    db.follows.push({ followerId, targetUserId, createdAt: new Date().toISOString() });
-  }
-
+  if (idx >= 0) db.follows.splice(idx, 1);
+  else db.follows.push({ followerId, targetUserId, createdAt: new Date().toISOString() });
   writeDb(db);
   res.json({ follows: db.follows });
 });
 
-// Publish a real upload to a user's channel
 app.post("/api/uploads", (req, res) => {
   const { userId, title, category, duration, mediaUrl, description } = req.body || {};
   if (!userId || !title) {
     return res.status(400).json({ error: "userId and title are required" });
   }
-
   const db = readDb();
   const item = {
     id: "vid_" + Date.now(),
     userId: String(userId),
     title: String(title).trim(),
     category: String(category || "cinema"),
-    duration: String(duration || "03:00").trim(),
+    duration: String(duration || "03:30").trim(),
     mediaUrl: String(mediaUrl || "").trim(),
     description: String(description || "").trim(),
     views: 0,
     createdAt: new Date().toISOString()
   };
-
   db.uploads.unshift(item);
   writeDb(db);
   res.status(201).json({ item, uploads: db.uploads });
 });
 
-// Increment view count
 app.post("/api/uploads/:id/view", (req, res) => {
   const db = readDb();
   const item = db.uploads.find((u) => u.id === req.params.id);
@@ -141,7 +135,6 @@ app.post("/api/uploads/:id/view", (req, res) => {
   res.json(item);
 });
 
-// Delete upload
 app.delete("/api/uploads/:id", (req, res) => {
   const db = readDb();
   db.uploads = db.uploads.filter((u) => u.id !== req.params.id);

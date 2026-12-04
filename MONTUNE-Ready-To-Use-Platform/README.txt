@@ -1,13 +1,12 @@
-MONTUNE READY-TO-USE PLATFORM (v5 — Clean Real-User Package)
-=============================================================
+MONTUNE READY-TO-USE PLATFORM (v6 — Professional Original Design & Fixed Backend CSS)
+======================================================================================
 
-What Was Fixed in v5:
-1. Removed all fake/sample channels ("Arjun Cinema Studio", "Meera Sonic Lab", "Pulse Daily Clips").
-2. Restored full YouTube-style frontend + backend CSS (separate backend.css + style.css).
-3. Users can register/sign in with their real name & @handle, publish real uploads, search other real MONTUNE users/uploaders by name or @handle, follow channels, see followed channels in the top circular avatar strip, and click any circle or uploader name to open that user's individual channel profile page.
-4. Persistent JSON database (`backend/data/montune-db.json`) so real registered accounts, follows, and uploads stay saved.
+What Was Updated in v6:
+1. Original, Clean MONTUNE Identity: Inspired by video-platform workflows (search creators, circular followed channels strip, dedicated channel profiles, category filtering) without copying YouTube's layout or adding unnecessary sidebars/clutter.
+2. Fixed Backend CSS Loading: `admin.html` (`/admin`) and `vip.html` (`/vip`) now load `/frontend/backend.css` reliably on both local Node.js and Render, and `/backend.css` is also mapped directly in `server.js` as a fallback.
+3. Real-User Only Database: `backend/data/montune-db.json` starts clean with zero sample channels.
 
 How to Replace Old Files:
-1. Delete all old files inside your `MONTUNE-Ready-To-Use-Platform` folder.
-2. Copy everything from `MONTUNE-Ready-To-Use-Platform-v5` into `MONTUNE-Ready-To-Use-Platform`.
-3. Double-click `START-MONTUNE.bat` to test locally, then push to GitHub (`main`).
+1. Delete all old files inside your `MONTUNE-Ready-To-Use-Platform` folder (keep `.git` in your parent repo folder).
+2. Copy everything from `MONTUNE-Ready-To-Use-Platform-v6` into `MONTUNE-Ready-To-Use-Platform`.
+3. Run `START-MONTUNE.bat` to verify locally, then push to GitHub (`main`).

@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONTUNE — Backend Admin Console</title>
-  <link rel="stylesheet" href="backend.css" />
+  <title>MONTUNE — Backend Console</title>
+  <link rel="stylesheet" href="/frontend/backend.css" />
 </head>
 <body>
   <header class="admin-header">
     <div class="admin-brand">
-      <span class="admin-badge">ADMIN</span>
-      <span>MONTUNE BACKEND CONSOLE</span>
+      <span class="admin-badge">MONTUNE</span>
+      <span>BACKEND CONSOLE</span>
     </div>
-    <a href="/frontend" class="admin-nav-btn">← Open MONTUNE Frontend</a>
+    <a href="/frontend" class="admin-nav-btn">← Back to MONTUNE</a>
   </header>
 
   <main class="admin-container">
@@ -26,20 +26,20 @@
         <div id="kpiUploads" class="kpi-value">0</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Total Channel Follows</div>
+        <div class="kpi-label">Total Follows</div>
         <div id="kpiFollows" class="kpi-value">0</div>
       </div>
     </div>
 
     <section class="panel-box">
-      <h2>Registered MONTUNE Creator Channels</h2>
+      <h2>Creator Channels</h2>
       <table class="data-table">
         <thead>
           <tr>
-            <th>Channel Name</th>
+            <th>Channel</th>
             <th>Handle</th>
             <th>Followers</th>
-            <th>Action</th>
+            <th>Profile</th>
           </tr>
         </thead>
         <tbody id="adminChannelsBody"></tbody>
@@ -47,7 +47,7 @@
     </section>
 
     <section class="panel-box">
-      <h2>All Published Media</h2>
+      <h2>Published Releases</h2>
       <table class="data-table">
         <thead>
           <tr>
@@ -65,50 +65,48 @@
 
   <script>
     async function loadAdminData() {
-      const res = await fetch('/api/state');
+      const res = await fetch("/api/state");
       const data = await res.json();
       const users = data.users || [];
       const uploads = data.uploads || [];
       const follows = data.follows || [];
 
-      document.getElementById('kpiChannels').textContent = users.length;
-      document.getElementById('kpiUploads').textContent = uploads.length;
-      document.getElementById('kpiFollows').textContent = follows.length;
+      document.getElementById("kpiChannels").textContent = users.length;
+      document.getElementById("kpiUploads").textContent = uploads.length;
+      document.getElementById("kpiFollows").textContent = follows.length;
 
-      const chBody = document.getElementById('adminChannelsBody');
+      const chBody = document.getElementById("adminChannelsBody");
       chBody.innerHTML = users.length === 0
-        ? '<tr><td colspan="4" class="muted">No channels registered yet. Create one in Frontend → Sign In / Channel.</td></tr>'
-        : '';
-
+        ? '<tr><td colspan="4" class="muted">No channels created yet.</td></tr>'
+        : "";
       users.forEach((u) => {
         const followerCount = follows.filter((f) => f.targetUserId === u.id).length;
-        const tr = document.createElement('tr');
+        const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${u.name}</td>
           <td>${u.handle}</td>
           <td>${followerCount}</td>
-          <td><a class="admin-nav-btn" href="/frontend#channel/${encodeURIComponent(u.id)}">View Page</a></td>
+          <td><a class="admin-nav-btn" href="/frontend#channel/${encodeURIComponent(u.id)}">Open Channel</a></td>
         `;
         chBody.appendChild(tr);
       });
 
-      const upBody = document.getElementById('adminUploadsBody');
+      const upBody = document.getElementById("adminUploadsBody");
       upBody.innerHTML = uploads.length === 0
-        ? '<tr><td colspan="5" class="muted">No uploads published yet.</td></tr>'
-        : '';
-
+        ? '<tr><td colspan="5" class="muted">No releases published yet.</td></tr>'
+        : "";
       uploads.forEach((item) => {
         const owner = users.find((u) => u.id === item.userId);
-        const tr = document.createElement('tr');
+        const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${item.title}</td>
           <td>${item.category.toUpperCase()}</td>
           <td>${item.duration}</td>
-          <td>${owner ? owner.name + ' (' + owner.handle + ')' : item.userId}</td>
+          <td>${owner ? `${owner.name} (${owner.handle})` : item.userId}</td>
           <td><button class="danger-btn">Delete</button></td>
         `;
-        tr.querySelector('button').onclick = async () => {
-          await fetch('/api/uploads/' + encodeURIComponent(item.id), { method: 'DELETE' });
+        tr.querySelector("button").onclick = async () => {
+          await fetch("/api/uploads/" + encodeURIComponent(item.id), { method: "DELETE" });
           loadAdminData();
         };
         upBody.appendChild(tr);
