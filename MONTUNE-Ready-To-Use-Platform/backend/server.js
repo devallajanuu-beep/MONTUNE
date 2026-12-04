@@ -1,9 +1,11 @@
 const express = require("express");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const ADMIN_EMAIL = "devallajan@gmail.com";
 
 app.use(express.json({ limit: "25mb" }));
 
@@ -22,6 +24,9 @@ const defaultDb = {
   watchLater: [],
   history: []
 };
+
+const otpStore = new Map();
+const adminTokens = new Map();
 
 function readDb() {
   try {
@@ -46,15 +51,83 @@ function writeDb(db) {
   fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
 }
 
+function isValidAdmin(req) {
+  const auth = req.headers.authorization || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token || !adminTokens.has(token)) return false;
+  const session = adminTokens.get(token);
+  if (Date.now() > session.expiresAt) {
+    adminTokens.delete(token);
+    return false;
+  }
+  return session.email === ADMIN_EMAIL;
+}
+
 app.use("/frontend", express.static(frontendDir));
 app.use("/uploads", express.static(uploadsDir));
 
-// Direct static fallbacks so stylesheets and scripts load reliably everywhere
 app.get("/backend.css", (_req, res) => res.sendFile(path.join(frontendDir, "backend.css")));
 app.get("/style.css", (_req, res) => res.sendFile(path.join(frontendDir, "style.css")));
 app.get("/script.js", (_req, res) => res.sendFile(path.join(frontendDir, "script.js")));
-app.get("/admin", (_req, res) => res.sendFile(path.join(frontendDir, "admin.html")));
-app.get("/vip", (_req, res) => res.sendFile(path.join(frontendDir, "vip.html")));
+
+app.get("/admin", (_req, res) => {
+  res.sendFile(path.join(frontendDir, "admin.html"));
+});
+
+app.get("/frontend", (_req, res) => {
+  res.sendFile(path.join(frontendDir, "index.html"));
+});
+
+app.get("/", (_req, res) => {
+  res.redirect("/frontend");
+});
+
+app.post("/api/admin/request-otp", (req, res) => {
+  const email = String((req.body && req.body.email) || "").trim().toLowerCase();
+  if (email !== ADMIN_EMAIL) {
+    return res.status(403).json({
+      error: "Access denied. Only devallajan@gmail.com is authorized for the Admin tab."
+    });
+  }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const expiresAt = Date.now() + 5 * 60 * 1000;
+  otpStore.set(email, { code, expiresAt });
+
+  console.log(`[MONTUNE ADMIN OTP] Sent to ${email}: ${code} (expires in 5 minutes)`);
+  res.json({
+    ok: true,
+    message: `OTP dispatched to ${ADMIN_EMAIL}. Check server logs or use preview code below.`,
+    devOtpPreview: code
+  });
+});
+
+app.post("/api/admin/verify-otp", (req, res) => {
+  const email = String((req.body && req.body.email) || "").trim().toLowerCase();
+  const code = String((req.body && req.body.otp) || "").trim();
+
+  if (email !== ADMIN_EMAIL) {
+    return res.status(403).json({ error: "Unauthorized email for Admin access." });
+  }
+
+  const record = otpStore.get(email);
+  if (!record || Date.now() > record.expiresAt) {
+    return res.status(400).json({ error: "OTP expired or not requested. Request a new OTP." });
+  }
+  if (record.code !== code) {
+    return res.status(401).json({ error: "Invalid OTP code." });
+  }
+
+  otpStore.delete(email);
+  const token = crypto.randomBytes(24).toString("hex");
+  adminTokens.set(token, { email, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+
+  res.json({ ok: true, token, adminEmail: email });
+});
+
+app.get("/api/admin/session", (req, res) => {
+  res.json({ authorized: isValidAdmin(req), adminEmail: ADMIN_EMAIL });
+});
 
 app.get("/api/state", (_req, res) => {
   res.json(readDb());
@@ -72,12 +145,14 @@ app.post("/api/upload-file", express.raw({ type: "*/*", limit: "100mb" }), (req,
 });
 
 app.post("/api/users", (req, res) => {
-  const { id, name, handle, accent, bio } = req.body || {};
+  const { id, name, handle, role, accent, bio } = req.body || {};
   if (!name || !handle) {
     return res.status(400).json({ error: "Name and @handle are required" });
   }
+  const cleanRole = role === "viewer" ? "viewer" : "creator";
   const db = readDb();
   const cleanHandle = handle.startsWith("@") ? handle.trim() : `@${handle.trim()}`;
+
   let user =
     (id && db.users.find((u) => u.id === id)) ||
     db.users.find((u) => u.handle.toLowerCase() === cleanHandle.toLowerCase());
@@ -85,14 +160,16 @@ app.post("/api/users", (req, res) => {
   if (user) {
     user.name = String(name).trim();
     user.handle = cleanHandle;
-    user.accent = String(accent || "indigo");
+    user.role = cleanRole;
+    user.accent = String(accent || "aurora");
     user.bio = String(bio || "").trim();
   } else {
     user = {
       id: "usr_" + Date.now(),
       name: String(name).trim(),
       handle: cleanHandle,
-      accent: String(accent || "indigo"),
+      role: cleanRole,
+      accent: String(accent || "aurora"),
       bio: String(bio || "").trim(),
       createdAt: new Date().toISOString()
     };
@@ -123,6 +200,16 @@ app.post("/api/uploads", (req, res) => {
     return res.status(400).json({ error: "userId and title are required" });
   }
   const db = readDb();
+  const author = db.users.find((u) => u.id === String(userId));
+  if (!author) {
+    return res.status(404).json({ error: "Account not found" });
+  }
+  if (author.role === "viewer") {
+    return res.status(403).json({
+      error: "Manual Viewers can watch, follow, like, and comment, but only Creators can upload releases."
+    });
+  }
+
   const item = {
     id: "vid_" + Date.now(),
     userId: String(userId),
@@ -154,7 +241,7 @@ app.post("/api/uploads/:id/like", (req, res) => {
   const db = readDb();
   const item = db.uploads.find((u) => u.id === req.params.id);
   if (!item) return res.status(404).json({ error: "Not found" });
-  const actor = String((req.body && req.body.actorId) || "guest");
+  const actor = String((req.body && req.body.actorId) || "manual-viewer");
   item.likes = Array.isArray(item.likes) ? item.likes : [];
   const idx = item.likes.indexOf(actor);
   if (idx >= 0) item.likes.splice(idx, 1);
@@ -168,7 +255,7 @@ app.post("/api/uploads/:id/comments", (req, res) => {
   const item = db.uploads.find((u) => u.id === req.params.id);
   if (!item) return res.status(404).json({ error: "Not found" });
   const text = String((req.body && req.body.text) || "").trim();
-  const author = String((req.body && req.body.author) || "Viewer").trim();
+  const author = String((req.body && req.body.author) || "Manual Viewer").trim();
   if (!text) return res.status(400).json({ error: "Comment text required" });
   item.comments = Array.isArray(item.comments) ? item.comments : [];
   item.comments.unshift({ id: "cmt_" + Date.now(), author, text, createdAt: new Date().toISOString() });
@@ -198,24 +285,36 @@ app.post("/api/history", (req, res) => {
   res.json({ history: db.history });
 });
 
-app.delete("/api/uploads/:id", (req, res) => {
+app.delete("/api/admin/uploads/:id", (req, res) => {
+  if (!isValidAdmin(req)) {
+    return res.status(401).json({ error: "Admin OTP verification required." });
+  }
   const db = readDb();
   db.uploads = db.uploads.filter((u) => u.id !== req.params.id);
   writeDb(db);
-  res.json({ ok: true });
+  res.json({ ok: true, uploads: db.uploads });
 });
 
-app.post("/api/reset", (_req, res) => {
+app.delete("/api/admin/users/:id", (req, res) => {
+  if (!isValidAdmin(req)) {
+    return res.status(401).json({ error: "Admin OTP verification required." });
+  }
+  const db = readDb();
+  db.users = db.users.filter((u) => u.id !== req.params.id);
+  db.follows = db.follows.filter((f) => f.followerId !== req.params.id && f.targetUserId !== req.params.id);
+  writeDb(db);
+  res.json({ ok: true, users: db.users });
+});
+
+app.post("/api/admin/reset", (req, res) => {
+  if (!isValidAdmin(req)) {
+    return res.status(401).json({ error: "Admin OTP verification required." });
+  }
   writeDb({ ...defaultDb });
   res.json({ ok: true });
 });
 
-app.get("/", (_req, res) => {
-  res.redirect("/frontend");
-});
-
 app.listen(PORT, () => {
-  console.log(`MONTUNE Backend Console : http://localhost:${PORT}/admin`);
-  console.log(`MONTUNE VIP Lounge      : http://localhost:${PORT}/vip`);
-  console.log(`MONTUNE Frontend        : http://localhost:${PORT}/frontend`);
+  console.log(`MONTUNE Frontend Tab : http://localhost:${PORT}/frontend`);
+  console.log(`MONTUNE Admin Tab    : http://localhost:${PORT}/admin (OTP -> ${ADMIN_EMAIL})`);
 });

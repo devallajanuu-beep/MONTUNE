@@ -1,14 +1,13 @@
 @echo off
-title MONTUNE Ready-To-Use Platform v7
-echo ==================================================
-echo   Starting MONTUNE Platform (v7)...
-echo ==================================================
-cd /d "%~dp0backend"
-if not exist "node_modules" (
+title MONTUNE Server
+cd /d "%~dp0"
+if not exist node_modules (
   echo Installing dependencies...
   call npm install
 )
-start "" http://localhost:3000/frontend
-start "" http://localhost:3000/admin
-node server.js
+echo Starting MONTUNE...
+echo Frontend Tab: http://localhost:3000/frontend
+echo Admin Tab:    http://localhost:3000/admin
+start http://localhost:3000/frontend
+node backend/server.js
 pause

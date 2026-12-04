@@ -3,120 +3,254 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONTUNE — Backend Console</title>
+  <title>MONTUNE — Admin Tab (OTP Gate)</title>
   <link rel="stylesheet" href="/frontend/backend.css" />
 </head>
 <body>
+  <div id="adminIntro" class="admin-intro">
+    <div class="admin-intro-badge">MONTUNE ADMIN GATE</div>
+  </div>
+
   <header class="admin-header">
     <div class="admin-brand">
-      <span class="admin-badge">MONTUNE</span>
-      <span>BACKEND CONSOLE</span>
+      <span class="admin-badge">ADMIN TAB</span>
+      <span>MONTUNE CONTROL ROOM</span>
     </div>
     <div class="admin-actions">
-      <button id="resetDbBtn" class="danger-btn">Reset Database</button>
-      <a href="/vip" class="admin-nav-btn">VIP Creators</a>
-      <a href="/frontend" class="admin-nav-btn">← Back to MONTUNE</a>
+      <button id="lockAdminBtn" class="admin-nav-btn hidden">Lock Session</button>
+      <a href="/frontend" target="_blank" rel="noopener" class="admin-nav-btn">Open Frontend Tab ↗</a>
     </div>
   </header>
 
   <main class="admin-container">
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Registered Channels</div>
-        <div id="kpiChannels" class="kpi-value">0</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Published Releases</div>
-        <div id="kpiUploads" class="kpi-value">0</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Total Follows</div>
-        <div id="kpiFollows" class="kpi-value">0</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Total Views</div>
-        <div id="kpiViews" class="kpi-value">0</div>
-      </div>
-    </div>
+    <section id="otpGateCard" class="panel-box gate-card">
+      <h2>Admin OTP Verification</h2>
+      <p class="muted">
+        Admin access is restricted strictly to <strong>devallajan@gmail.com</strong>.
+        Request an OTP and enter the 6-digit code to unlock admin controls.
+      </p>
 
-    <section class="panel-box">
-      <h2>Creator Channels</h2>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Channel</th>
-            <th>Handle</th>
-            <th>Followers</th>
-            <th>Profile</th>
-          </tr>
-        </thead>
-        <tbody id="adminChannelsBody"></tbody>
-      </table>
+      <div class="gate-row">
+        <input type="email" id="adminEmailInput" value="devallajan@gmail.com" required />
+        <button id="sendOtpBtn" class="admin-primary-btn">Send OTP</button>
+      </div>
+
+      <div id="otpStatusBox" class="otp-status hidden"></div>
+
+      <form id="verifyOtpForm" class="gate-row" style="margin-top:12px;">
+        <input type="text" id="otpCodeInput" maxlength="6" placeholder="Enter 6-digit OTP" required />
+        <button type="submit" class="admin-primary-btn">Verify &amp; Enter Admin</button>
+      </form>
     </section>
 
-    <section class="panel-box">
-      <h2>Published Releases</h2>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Title</th>
-            <th>Category</th>
-            <th>Views</th>
-            <th>Uploader</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody id="adminUploadsBody"></tbody>
-      </table>
+    <section id="adminDashboard" class="hidden">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Creators</div>
+          <div id="kpiCreators" class="kpi-value">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Manual Viewers</div>
+          <div id="kpiViewers" class="kpi-value">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Published Drops</div>
+          <div id="kpiUploads" class="kpi-value">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Plays</div>
+          <div id="kpiViews" class="kpi-value">0</div>
+        </div>
+      </div>
+
+      <div class="admin-toolbar">
+        <button id="resetDbBtn" class="danger-btn">Reset Platform Data</button>
+      </div>
+
+      <section class="panel-box">
+        <h2>Accounts (Creator vs. Manual Viewer)</h2>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Handle</th>
+              <th>Role</th>
+              <th>Followers</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="adminUsersBody"></tbody>
+        </table>
+      </section>
+
+      <section class="panel-box">
+        <h2>Published Drops</h2>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Category</th>
+              <th>Plays</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="adminUploadsBody"></tbody>
+        </table>
+      </section>
     </section>
   </main>
 
   <script>
+    const TOKEN_KEY = "montune_admin_token";
+    let adminToken = sessionStorage.getItem(TOKEN_KEY) || "";
+
+    setTimeout(() => {
+      const intro = document.getElementById("adminIntro");
+      if (intro) intro.classList.add("done");
+    }, 1100);
+
+    function authHeaders() {
+      return {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`
+      };
+    }
+
+    async function checkSession() {
+      if (!adminToken) {
+        showGate();
+        return;
+      }
+      const r = await fetch("/api/admin/session", { headers: authHeaders() });
+      const d = await r.json();
+      if (d.authorized) {
+        showDashboard();
+        await loadAdminData();
+      } else {
+        sessionStorage.removeItem(TOKEN_KEY);
+        adminToken = "";
+        showGate();
+      }
+    }
+
+    function showGate() {
+      document.getElementById("otpGateCard").classList.remove("hidden");
+      document.getElementById("adminDashboard").classList.add("hidden");
+      document.getElementById("lockAdminBtn").classList.add("hidden");
+    }
+
+    function showDashboard() {
+      document.getElementById("otpGateCard").classList.add("hidden");
+      document.getElementById("adminDashboard").classList.remove("hidden");
+      document.getElementById("lockAdminBtn").classList.remove("hidden");
+    }
+
+    document.getElementById("sendOtpBtn").addEventListener("click", async () => {
+      const email = document.getElementById("adminEmailInput").value.trim();
+      const box = document.getElementById("otpStatusBox");
+      box.classList.remove("hidden");
+      box.textContent = "Sending OTP...";
+
+      const r = await fetch("/api/admin/request-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email })
+      });
+      const d = await r.json();
+      if (!r.ok) {
+        box.textContent = d.error || "Failed to send OTP.";
+        return;
+      }
+      box.innerHTML = `${d.message} <br/><strong>OTP Code:</strong> <code>${d.devOtpPreview}</code>`;
+      document.getElementById("otpCodeInput").value = d.devOtpPreview || "";
+    });
+
+    document.getElementById("verifyOtpForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("adminEmailInput").value.trim();
+      const otp = document.getElementById("otpCodeInput").value.trim();
+      const box = document.getElementById("otpStatusBox");
+
+      const r = await fetch("/api/admin/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, otp })
+      });
+      const d = await r.json();
+      if (!r.ok) {
+        box.classList.remove("hidden");
+        box.textContent = d.error || "OTP verification failed.";
+        return;
+      }
+      adminToken = d.token;
+      sessionStorage.setItem(TOKEN_KEY, adminToken);
+      showDashboard();
+      await loadAdminData();
+    });
+
+    document.getElementById("lockAdminBtn").addEventListener("click", () => {
+      sessionStorage.removeItem(TOKEN_KEY);
+      adminToken = "";
+      showGate();
+    });
+
     async function loadAdminData() {
       const res = await fetch("/api/state");
       const data = await res.json();
       const users = data.users || [];
       const uploads = data.uploads || [];
       const follows = data.follows || [];
+
+      const creators = users.filter((u) => u.role !== "viewer");
+      const viewers = users.filter((u) => u.role === "viewer");
       const totalViews = uploads.reduce((acc, u) => acc + (u.views || 0), 0);
 
-      document.getElementById("kpiChannels").textContent = users.length;
+      document.getElementById("kpiCreators").textContent = creators.length;
+      document.getElementById("kpiViewers").textContent = viewers.length;
       document.getElementById("kpiUploads").textContent = uploads.length;
-      document.getElementById("kpiFollows").textContent = follows.length;
       document.getElementById("kpiViews").textContent = totalViews.toLocaleString();
 
-      const chBody = document.getElementById("adminChannelsBody");
-      chBody.innerHTML = users.length === 0
-        ? '<tr><td colspan="4" class="muted">No channels created yet.</td></tr>'
-        : "";
+      const uBody = document.getElementById("adminUsersBody");
+      uBody.innerHTML = users.length
+        ? ""
+        : '<tr><td colspan="5" class="muted">No accounts registered yet.</td></tr>';
       users.forEach((u) => {
-        const followerCount = follows.filter((f) => f.targetUserId === u.id).length;
+        const count = follows.filter((f) => f.targetUserId === u.id).length;
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${u.name}</td>
           <td>${u.handle}</td>
-          <td>${followerCount}</td>
-          <td><a class="admin-nav-btn" href="/frontend#channel/${encodeURIComponent(u.id)}">Open Channel</a></td>
+          <td>${(u.role || "creator").toUpperCase()}</td>
+          <td>${count}</td>
+          <td><button class="danger-btn">Remove</button></td>
         `;
-        chBody.appendChild(tr);
+        tr.querySelector("button").onclick = async () => {
+          await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
+            method: "DELETE",
+            headers: authHeaders()
+          });
+          loadAdminData();
+        };
+        uBody.appendChild(tr);
       });
 
       const upBody = document.getElementById("adminUploadsBody");
-      upBody.innerHTML = uploads.length === 0
-        ? '<tr><td colspan="5" class="muted">No releases published yet.</td></tr>'
-        : "";
+      upBody.innerHTML = uploads.length
+        ? ""
+        : '<tr><td colspan="4" class="muted">No drops published yet.</td></tr>';
       uploads.forEach((item) => {
-        const owner = users.find((u) => u.id === item.userId);
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${item.title}</td>
           <td>${item.category.toUpperCase()}</td>
           <td>${(item.views || 0).toLocaleString()}</td>
-          <td>${owner ? `${owner.name} (${owner.handle})` : item.userId}</td>
           <td><button class="danger-btn">Delete</button></td>
         `;
         tr.querySelector("button").onclick = async () => {
-          await fetch("/api/uploads/" + encodeURIComponent(item.id), { method: "DELETE" });
+          await fetch(`/api/admin/uploads/${encodeURIComponent(item.id)}`, {
+            method: "DELETE",
+            headers: authHeaders()
+          });
           loadAdminData();
         };
         upBody.appendChild(tr);
@@ -124,12 +258,12 @@
     }
 
     document.getElementById("resetDbBtn").addEventListener("click", async () => {
-      if (!confirm("Reset all channels, releases, and follows?")) return;
-      await fetch("/api/reset", { method: "POST" });
+      if (!confirm("Reset all MONTUNE database records?")) return;
+      await fetch("/api/admin/reset", { method: "POST", headers: authHeaders() });
       loadAdminData();
     });
 
-    loadAdminData();
+    checkSession();
   </script>
 </body>
 </html>

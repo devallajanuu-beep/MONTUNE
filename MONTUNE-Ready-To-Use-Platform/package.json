@@ -1,0 +1,12 @@
+{
+  "name": "montune-platform",
+  "version": "8.0.0",
+  "description": "MONTUNE Creator, Manual Viewer, and OTP-Protected Admin Platform",
+  "main": "backend/server.js",
+  "scripts": {
+    "start": "node backend/server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
