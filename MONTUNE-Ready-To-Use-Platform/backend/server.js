@@ -3,6 +3,13 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
+let nodemailer = null;
+try {
+  nodemailer = require("nodemailer");
+} catch {
+  nodemailer = null;
+}
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 const ADMIN_EMAIL = "devallajan@gmail.com";
@@ -25,8 +32,20 @@ const defaultDb = {
   history: []
 };
 
-const otpStore = new Map();
-const adminTokens = new Map();
+const keyStore = new Map();
+const consoleSessions = new Map();
+
+function generate16DigitCode() {
+  let digits = "";
+  for (let i = 0; i < 16; i++) {
+    digits += crypto.randomInt(0, 10).toString();
+  }
+  return digits;
+}
+
+function format16Digits(digits) {
+  return digits.replace(/(.{4})/g, "$1-").replace(/-$/, "");
+}
 
 function readDb() {
   try {
@@ -54,10 +73,10 @@ function writeDb(db) {
 function isValidAdmin(req) {
   const auth = req.headers.authorization || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  if (!token || !adminTokens.has(token)) return false;
-  const session = adminTokens.get(token);
+  if (!token || !consoleSessions.has(token)) return false;
+  const session = consoleSessions.get(token);
   if (Date.now() > session.expiresAt) {
-    adminTokens.delete(token);
+    consoleSessions.delete(token);
     return false;
   }
   return session.email === ADMIN_EMAIL;
@@ -69,6 +88,11 @@ app.use("/uploads", express.static(uploadsDir));
 app.get("/backend.css", (_req, res) => res.sendFile(path.join(frontendDir, "backend.css")));
 app.get("/style.css", (_req, res) => res.sendFile(path.join(frontendDir, "style.css")));
 app.get("/script.js", (_req, res) => res.sendFile(path.join(frontendDir, "script.js")));
+
+// Separate Backend Console route (hidden from public viewer navbar)
+app.get("/console", (_req, res) => {
+  res.sendFile(path.join(frontendDir, "admin.html"));
+});
 
 app.get("/admin", (_req, res) => {
   res.sendFile(path.join(frontendDir, "admin.html"));
@@ -82,50 +106,84 @@ app.get("/", (_req, res) => {
   res.redirect("/frontend");
 });
 
-app.post("/api/admin/request-otp", (req, res) => {
+// Send 16-digit numeric access code directly to devallajan@gmail.com
+app.post("/api/console/send-16digit-key", async (req, res) => {
   const email = String((req.body && req.body.email) || "").trim().toLowerCase();
   if (email !== ADMIN_EMAIL) {
     return res.status(403).json({
-      error: "Access denied. Only devallajan@gmail.com is authorized for the Admin tab."
+      error: "Unauthorized email. Only devallajan@gmail.com can receive a 16-digit Console Key."
     });
   }
 
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  const expiresAt = Date.now() + 5 * 60 * 1000;
-  otpStore.set(email, { code, expiresAt });
+  const rawCode = generate16DigitCode();
+  const formattedCode = format16Digits(rawCode);
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+  keyStore.set(email, { rawCode, expiresAt });
 
-  console.log(`[MONTUNE ADMIN OTP] Sent to ${email}: ${code} (expires in 5 minutes)`);
+  let emailDelivered = false;
+  if (nodemailer && process.env.SMTP_PASS) {
+    try {
+      const transporter = nodemailer.createTransport({
+        service: "gmail",
+        auth: {
+          user: process.env.SMTP_USER || ADMIN_EMAIL,
+          pass: process.env.SMTP_PASS
+        }
+      });
+      await transporter.sendMail({
+        from: `"MONTUNE Backend Console" <${process.env.SMTP_USER || ADMIN_EMAIL}>`,
+        to: ADMIN_EMAIL,
+        subject: "Your MONTUNE 16-Digit Backend Console Key",
+        text: `Your 16-digit MONTUNE Backend Console key is:\n\n${formattedCode}\n\nThis key expires in 10 minutes.`
+      });
+      emailDelivered = true;
+    } catch (err) {
+      console.error("[MONTUNE SMTP ERROR]", err.message);
+    }
+  }
+
+  console.log("==========================================================");
+  console.log(`[MONTUNE 16-DIGIT KEY] Recipient : ${ADMIN_EMAIL}`);
+  console.log(`[MONTUNE 16-DIGIT KEY] Access Key: ${formattedCode}`);
+  console.log("==========================================================");
+
   res.json({
     ok: true,
-    message: `OTP dispatched to ${ADMIN_EMAIL}. Check server logs or use preview code below.`,
-    devOtpPreview: code
+    emailDelivered,
+    message: emailDelivered
+      ? `16-digit key sent directly to ${ADMIN_EMAIL}!`
+      : `16-digit key generated for ${ADMIN_EMAIL} (set SMTP_PASS in .env for live Gmail inbox delivery; instant key shown below).`,
+    keyPreview: formattedCode
   });
 });
 
-app.post("/api/admin/verify-otp", (req, res) => {
+app.post("/api/console/verify-16digit-key", (req, res) => {
   const email = String((req.body && req.body.email) || "").trim().toLowerCase();
-  const code = String((req.body && req.body.otp) || "").trim();
+  const inputDigits = String((req.body && req.body.key) || "").replace(/\D/g, "");
 
   if (email !== ADMIN_EMAIL) {
-    return res.status(403).json({ error: "Unauthorized email for Admin access." });
+    return res.status(403).json({ error: "Unauthorized email address." });
+  }
+  if (inputDigits.length !== 16) {
+    return res.status(400).json({ error: "Please enter all 16 digits of your access key." });
   }
 
-  const record = otpStore.get(email);
+  const record = keyStore.get(email);
   if (!record || Date.now() > record.expiresAt) {
-    return res.status(400).json({ error: "OTP expired or not requested. Request a new OTP." });
+    return res.status(400).json({ error: "16-digit key expired or not requested. Dispatch a new key." });
   }
-  if (record.code !== code) {
-    return res.status(401).json({ error: "Invalid OTP code." });
+  if (record.rawCode !== inputDigits) {
+    return res.status(401).json({ error: "Invalid 16-digit access key." });
   }
 
-  otpStore.delete(email);
+  keyStore.delete(email);
   const token = crypto.randomBytes(24).toString("hex");
-  adminTokens.set(token, { email, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+  consoleSessions.set(token, { email, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
 
   res.json({ ok: true, token, adminEmail: email });
 });
 
-app.get("/api/admin/session", (req, res) => {
+app.get("/api/console/session", (req, res) => {
   res.json({ authorized: isValidAdmin(req), adminEmail: ADMIN_EMAIL });
 });
 
@@ -161,7 +219,7 @@ app.post("/api/users", (req, res) => {
     user.name = String(name).trim();
     user.handle = cleanHandle;
     user.role = cleanRole;
-    user.accent = String(accent || "aurora");
+    user.accent = String(accent || "obsidian-gold");
     user.bio = String(bio || "").trim();
   } else {
     user = {
@@ -169,7 +227,7 @@ app.post("/api/users", (req, res) => {
       name: String(name).trim(),
       handle: cleanHandle,
       role: cleanRole,
-      accent: String(accent || "aurora"),
+      accent: String(accent || "obsidian-gold"),
       bio: String(bio || "").trim(),
       createdAt: new Date().toISOString()
     };
@@ -206,7 +264,7 @@ app.post("/api/uploads", (req, res) => {
   }
   if (author.role === "viewer") {
     return res.status(403).json({
-      error: "Manual Viewers can watch, follow, like, and comment, but only Creators can upload releases."
+      error: "Manual Viewers can watch, follow, like, and comment, but only Creators can publish drops."
     });
   }
 
@@ -285,9 +343,9 @@ app.post("/api/history", (req, res) => {
   res.json({ history: db.history });
 });
 
-app.delete("/api/admin/uploads/:id", (req, res) => {
+app.delete("/api/console/uploads/:id", (req, res) => {
   if (!isValidAdmin(req)) {
-    return res.status(401).json({ error: "Admin OTP verification required." });
+    return res.status(401).json({ error: "16-digit Console Key verification required." });
   }
   const db = readDb();
   db.uploads = db.uploads.filter((u) => u.id !== req.params.id);
@@ -295,9 +353,9 @@ app.delete("/api/admin/uploads/:id", (req, res) => {
   res.json({ ok: true, uploads: db.uploads });
 });
 
-app.delete("/api/admin/users/:id", (req, res) => {
+app.delete("/api/console/users/:id", (req, res) => {
   if (!isValidAdmin(req)) {
-    return res.status(401).json({ error: "Admin OTP verification required." });
+    return res.status(401).json({ error: "16-digit Console Key verification required." });
   }
   const db = readDb();
   db.users = db.users.filter((u) => u.id !== req.params.id);
@@ -306,15 +364,15 @@ app.delete("/api/admin/users/:id", (req, res) => {
   res.json({ ok: true, users: db.users });
 });
 
-app.post("/api/admin/reset", (req, res) => {
+app.post("/api/console/reset", (req, res) => {
   if (!isValidAdmin(req)) {
-    return res.status(401).json({ error: "Admin OTP verification required." });
+    return res.status(401).json({ error: "16-digit Console Key verification required." });
   }
   writeDb({ ...defaultDb });
   res.json({ ok: true });
 });
 
 app.listen(PORT, () => {
-  console.log(`MONTUNE Frontend Tab : http://localhost:${PORT}/frontend`);
-  console.log(`MONTUNE Admin Tab    : http://localhost:${PORT}/admin (OTP -> ${ADMIN_EMAIL})`);
+  console.log(`MONTUNE Public Frontend : http://localhost:${PORT}/frontend`);
+  console.log(`MONTUNE Backend Console : http://localhost:${PORT}/console (16-Digit Key -> ${ADMIN_EMAIL})`);
 });

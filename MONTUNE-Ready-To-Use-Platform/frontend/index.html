@@ -1,217 +1,254 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="midnight">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONTUNE — Creator &amp; Viewer Stage</title>
+  <title>MONTUNE — Boutique Cinema, Shorts &amp; Sound Stage</title>
   <link rel="stylesheet" href="/frontend/style.css" />
 </head>
 <body>
+  <!-- Cinematic Curtain Reveal Animation -->
   <div id="introCurtain" class="intro-curtain" aria-hidden="true">
-    <div class="intro-core">
-      <div class="intro-ring"></div>
-      <div class="intro-brand">MONTUNE</div>
-      <div class="intro-sub">CREATORS • MANUAL VIEWERS • LIVE STAGE</div>
+    <div class="curtain-panel left"></div>
+    <div class="curtain-panel right"></div>
+    <div class="intro-emblem">
+      <div class="emblem-diamond"><span>M</span></div>
+      <div class="emblem-title">MONTUNE</div>
+      <div class="emblem-line"></div>
+      <div class="emblem-caption">CURATED CREATOR &amp; VIEWER LOUNGE</div>
     </div>
   </div>
 
-  <div class="ambient-bg" aria-hidden="true">
-    <span class="orb orb-1"></span>
-    <span class="orb orb-2"></span>
-    <span class="orb orb-3"></span>
+  <!-- Warm Obsidian & Amber Ambient Lighting -->
+  <div class="stage-atmosphere" aria-hidden="true">
+    <div class="glow-beam beam-gold"></div>
+    <div class="glow-beam beam-emerald"></div>
+    <div class="grain-overlay"></div>
   </div>
 
-  <header class="topbar">
-    <div class="brand" id="homeLogoBtn" title="MONTUNE Stage">
-      <span class="brand-mark">M</span>
+  <!-- Floating Glass Header (No Public Admin Tab Exposed) -->
+  <header class="floating-nav">
+    <div class="brand" id="homeLogoBtn" title="Return to Lounge">
+      <div class="brand-crest">M</div>
       <div>
-        <div class="brand-title">MONTUNE</div>
-        <div id="activeRoleBadge" class="role-tag">MANUAL VIEWER</div>
+        <div class="brand-name">MONTUNE</div>
+        <div id="activeRoleBadge" class="brand-role">MANUAL VIEWER</div>
       </div>
     </div>
 
-    <div class="search-bar">
+    <div class="search-capsule">
+      <span class="search-icon">⌕</span>
       <input
         type="search"
         id="globalSearchInput"
-        placeholder="Search creators, @handles, cinema, shorts, music..."
+        placeholder="Find creators, @handles, films, shorts, sound..."
         autocomplete="off"
       />
-      <button id="clearSearchBtn" class="icon-clear hidden" title="Clear Search">✕</button>
+      <button id="clearSearchBtn" class="clear-btn hidden" title="Clear">✕</button>
     </div>
 
-    <div class="top-actions">
-      <button id="themeToggleBtn" class="icon-btn" title="Switch Theme">☀</button>
-      <button id="openPublishBtn" class="btn-primary">+ Create Release</button>
-      <button id="myChannelBtn" class="btn-ghost hidden">My Channel</button>
-      <button id="openAccountBtn" class="btn-ghost">Join / Switch Role</button>
-      <a href="/admin" target="_blank" rel="noopener" class="btn-admin-link" title="Open Admin Tab (devallajan@gmail.com OTP)">Admin Tab ↗</a>
+    <div class="nav-controls">
+      <button id="themeToggleBtn" class="pill-icon" title="Switch Atmosphere">◑</button>
+      <button id="openPublishBtn" class="btn-gold">+ Publish Drop</button>
+      <button id="myChannelBtn" class="btn-glass hidden">Studio</button>
+      <button id="openAccountBtn" class="btn-glass">Role &amp; Profile</button>
     </div>
   </header>
 
-  <section class="circles-strip" aria-label="Followed Creators">
-    <div class="circles-head">
-      <span>Followed Creators</span>
-      <span id="followingCountBadge" class="count-pill">0</span>
-    </div>
-    <div id="followedCirclesRow" class="circles-row"></div>
-  </section>
-
-  <main id="feedView" class="container">
-    <section class="hero-stage">
-      <div>
-        <span class="eyebrow">DISTINCT CREATOR &amp; VIEWER SPACES</span>
-        <h1>Watch, Follow &amp; Publish on MONTUNE</h1>
-        <p class="hero-copy">
-          Creators publish original cinema, shorts, and music tracks. Manual Viewers explore channels,
-          follow favorites, save watch lists, and join discussions.
-        </p>
+  <!-- Asymmetric Dual-Rail Layout -->
+  <div class="lounge-shell">
+    <!-- Left Vertical Dock -->
+    <aside class="vertical-dock" aria-label="Stage Navigation">
+      <div class="dock-group">
+        <div class="dock-label">EXPLORE</div>
+        <button class="dock-item active" data-filter="all">✦ All Premieres</button>
+        <button class="dock-item" data-filter="cinema">◈ Cinema</button>
+        <button class="dock-item" data-filter="shorts">⚡ Vertical Shorts</button>
+        <button class="dock-item" data-filter="music">♫ Sound &amp; Music</button>
       </div>
-      <div class="hero-pills">
-        <button class="chip active" data-filter="all">All Drops</button>
-        <button class="chip" data-filter="cinema">Cinema</button>
-        <button class="chip" data-filter="shorts">Shorts</button>
-        <button class="chip" data-filter="music">Music</button>
-        <button class="chip" data-filter="following">Following</button>
-        <button class="chip" data-filter="watchlater">Saved</button>
+
+      <div class="dock-group">
+        <div class="dock-label">YOUR VAULT</div>
+        <button class="dock-item" data-filter="following">◉ Followed Feed</button>
+        <button class="dock-item" data-filter="watchlater">★ Saved Vault</button>
       </div>
-    </section>
 
-    <section id="searchChannelsSection" class="block hidden">
-      <h2 class="heading">Creators Matching Search</h2>
-      <div id="searchChannelsGrid" class="channels-grid"></div>
-    </section>
-
-    <section class="block">
-      <div class="section-header-row">
-        <h2 id="feedHeading" class="heading">Featured Drops</h2>
-        <span id="feedCountLabel" class="muted"></span>
+      <div class="dock-group">
+        <div class="dock-label">FOLLOWED CREATORS <span id="followingCountBadge" class="mini-count">0</span></div>
+        <div id="followedCirclesRow" class="dock-creators"></div>
       </div>
-      <div id="mediaGrid" class="stage-grid"></div>
-    </section>
-  </main>
+    </aside>
 
-  <section id="channelProfileView" class="container hidden">
-    <button id="backToFeedBtn" class="btn-ghost back-btn">← Back to Stage</button>
-
-    <div id="channelBanner" class="profile-banner"></div>
-
-    <div class="profile-card">
-      <div id="channelAvatarLarge" class="avatar-lg"></div>
-      <div class="profile-info">
-        <div class="profile-name-row">
-          <h1 id="channelDisplayName">Creator</h1>
-          <span id="channelHandleText" class="handle">@handle</span>
-          <span id="channelRolePill" class="role-pill">CREATOR</span>
+    <!-- Main Content Stage -->
+    <main id="feedView" class="stage-main">
+      <!-- Spotlight Marquee Card -->
+      <section class="marquee-banner">
+        <div class="marquee-copy">
+          <span class="marquee-kicker">INDEPENDENT MEDIA LOUNGE</span>
+          <h1>Where Creators Premiere &amp; Viewers Curate</h1>
+          <p>
+            Creators release original cinema, shorts, and soundscapes. Manual Viewers follow
+            favorite studios, build private vaults, and leave timestamped notes.
+          </p>
+          <div class="marquee-actions">
+            <button id="heroSwitchRoleBtn" class="btn-gold">Choose Creator or Viewer Role</button>
+            <button id="heroExploreBtn" class="btn-glass">Browse All Premieres</button>
+          </div>
         </div>
-        <p id="channelBioText" class="bio"></p>
-        <div class="stats">
-          <span><strong id="channelFollowersCount">0</strong> Followers</span>
-          <span>•</span>
-          <span><strong id="channelUploadsCount">0</strong> Drops</span>
-          <span>•</span>
-          <span><strong id="channelViewsCount">0</strong> Plays</span>
+        <div class="marquee-stats">
+          <div class="stat-tile">
+            <span class="stat-num" id="totalDropsStat">0</span>
+            <span class="stat-lbl">Live Drops</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-num" id="totalCreatorsStat">0</span>
+            <span class="stat-lbl">Studios</span>
+          </div>
         </div>
+      </section>
+
+      <!-- Matching Creators -->
+      <section id="searchChannelsSection" class="section-block hidden">
+        <h2 class="section-title">Matching Studios &amp; Viewers</h2>
+        <div id="searchChannelsGrid" class="studios-grid"></div>
+      </section>
+
+      <!-- Editorial Bento Showcase -->
+      <section class="section-block">
+        <div class="section-top">
+          <h2 id="feedHeading" class="section-title">Premiere Showcase</h2>
+          <span id="feedCountLabel" class="muted"></span>
+        </div>
+        <div id="mediaGrid" class="bento-grid"></div>
+      </section>
+    </main>
+
+    <!-- Studio / Creator Profile View -->
+    <section id="channelProfileView" class="stage-main hidden">
+      <button id="backToFeedBtn" class="btn-glass" style="margin-bottom:16px;">← Return to Lounge</button>
+
+      <div id="channelBanner" class="studio-cover"></div>
+
+      <div class="studio-header-card">
+        <div id="channelAvatarLarge" class="studio-crest"></div>
+        <div class="studio-meta">
+          <div class="studio-title-line">
+            <h1 id="channelDisplayName">Studio</h1>
+            <span id="channelHandleText" class="handle">@handle</span>
+            <span id="channelRolePill" class="role-badge">CREATOR</span>
+          </div>
+          <p id="channelBioText" class="studio-bio"></p>
+          <div class="studio-metrics">
+            <span><strong id="channelFollowersCount">0</strong> Followers</span>
+            <span>•</span>
+            <span><strong id="channelUploadsCount">0</strong> Releases</span>
+            <span>•</span>
+            <span><strong id="channelViewsCount">0</strong> Plays</span>
+          </div>
+        </div>
+        <button id="channelFollowToggleBtn" class="btn-gold">Follow Studio</button>
       </div>
-      <button id="channelFollowToggleBtn" class="btn-primary">Follow</button>
-    </div>
 
-    <div class="hero-pills" style="margin-bottom:18px;">
-      <button class="tab-btn active" data-tab="all">All</button>
-      <button class="tab-btn" data-tab="cinema">Cinema</button>
-      <button class="tab-btn" data-tab="shorts">Shorts</button>
-      <button class="tab-btn" data-tab="music">Music</button>
-    </div>
+      <div class="tab-strip">
+        <button class="tab-btn active" data-tab="all">All Releases</button>
+        <button class="tab-btn" data-tab="cinema">Cinema</button>
+        <button class="tab-btn" data-tab="shorts">Shorts</button>
+        <button class="tab-btn" data-tab="music">Music</button>
+      </div>
 
-    <div id="channelMediaGrid" class="stage-grid"></div>
-  </section>
+      <div id="channelMediaGrid" class="bento-grid"></div>
+    </section>
+  </div>
 
+  <!-- Theater Player Modal -->
   <div id="playerModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-box modal-wide">
-      <button id="closePlayerBtn" class="modal-x">✕</button>
-      <div id="playerScreen" class="player-box"></div>
-      <div class="player-title-row">
+    <div class="modal-card modal-theater">
+      <button id="closePlayerBtn" class="modal-close">✕</button>
+      <div id="playerScreen" class="theater-screen"></div>
+      <div class="theater-head">
         <h2 id="playerTitle"></h2>
-        <div class="player-actions">
-          <button id="playerLikeBtn" class="btn-ghost">♥ <span id="playerLikeCount">0</span></button>
-          <button id="playerWatchLaterBtn" class="btn-ghost">+ Save</button>
+        <div class="theater-btns">
+          <button id="playerLikeBtn" class="btn-glass">♥ <span id="playerLikeCount">0</span></button>
+          <button id="playerWatchLaterBtn" class="btn-glass">★ Save Vault</button>
         </div>
       </div>
-      <div class="player-meta-bar">
-        <button id="playerUploaderChip" class="uploader-pill">
-          <span id="playerUploaderAvatar" class="avatar-xs"></span>
+      <div class="theater-creator-row">
+        <button id="playerUploaderChip" class="creator-chip">
+          <span id="playerUploaderAvatar" class="mini-crest"></span>
           <span id="playerUploaderName"></span>
         </button>
-        <button id="playerFollowBtn" class="btn-primary">Follow</button>
+        <button id="playerFollowBtn" class="btn-gold">Follow</button>
       </div>
       <div id="playerStatsText" class="muted"></div>
-      <p id="playerDesc" class="player-desc"></p>
+      <p id="playerDesc" class="theater-desc"></p>
 
-      <div class="comments-section">
-        <h3>Viewer &amp; Creator Notes</h3>
-        <form id="commentForm" class="comment-form">
-          <input type="text" id="commentInput" placeholder="Write a note..." required />
-          <button type="submit" class="btn-primary">Send</button>
+      <div class="notes-panel">
+        <h3>Audience &amp; Creator Notes</h3>
+        <form id="commentForm" class="note-form">
+          <input type="text" id="commentInput" placeholder="Share a note on this premiere..." required />
+          <button type="submit" class="btn-gold">Post</button>
         </form>
-        <div id="commentsList" class="comments-list"></div>
+        <div id="commentsList" class="notes-list"></div>
       </div>
     </div>
   </div>
 
+  <!-- Creator Publish Modal -->
   <div id="publishModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-box">
-      <button id="closePublishBtn" class="modal-x">✕</button>
-      <h3>Publish Creator Drop</h3>
-      <form id="publishForm" class="form-stack">
+    <div class="modal-card">
+      <button id="closePublishBtn" class="modal-close">✕</button>
+      <h3>Premiere New Release</h3>
+      <form id="publishForm" class="stack-form">
         <label>
-          <span>Title</span>
-          <input type="text" id="pubTitle" required placeholder="Release title" />
+          <span>Release Title</span>
+          <input type="text" id="pubTitle" required placeholder="e.g. Midnight Monsoon Session" />
         </label>
-        <div class="grid-2">
+        <div class="two-col">
           <label>
-            <span>Category</span>
+            <span>Format</span>
             <select id="pubCategory">
               <option value="cinema">Cinema</option>
-              <option value="shorts">Shorts</option>
-              <option value="music">Music</option>
+              <option value="shorts">Vertical Shorts</option>
+              <option value="music">Sound &amp; Music</option>
             </select>
           </label>
           <label>
-            <span>Duration</span>
+            <span>Runtime</span>
             <input type="text" id="pubDuration" value="03:30" required />
           </label>
         </div>
         <label>
-          <span>Upload Media File (Video / Audio)</span>
+          <span>Upload Video or Audio File</span>
           <input type="file" id="pubFileInput" accept="video/*,audio/*" />
         </label>
         <label>
-          <span>Or Direct Media URL (optional)</span>
+          <span>Or Direct Stream URL</span>
           <input type="url" id="pubMediaUrl" placeholder="https://..." />
         </label>
         <label>
-          <span>Description</span>
-          <textarea id="pubDescription" rows="3" placeholder="Tell viewers about this drop..."></textarea>
+          <span>Program Notes</span>
+          <textarea id="pubDescription" rows="3" placeholder="Story, credits, or mood notes..."></textarea>
         </label>
-        <button type="submit" id="publishSubmitBtn" class="btn-primary">Publish</button>
+        <button type="submit" id="publishSubmitBtn" class="btn-gold">Premiere Now</button>
       </form>
     </div>
   </div>
 
+  <!-- Role & Profile Switcher Modal -->
   <div id="accountModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-box">
-      <button id="closeAccountBtn" class="modal-x">✕</button>
-      <h3>Choose Your MONTUNE Role</h3>
+    <div class="modal-card">
+      <button id="closeAccountBtn" class="modal-close">✕</button>
+      <h3>Select Your MONTUNE Role</h3>
       <p class="muted">
-        <strong>Creator</strong> accounts can publish media and grow channels.
-        <strong>Manual Viewers</strong> browse, follow creators, save drops, and post notes.
+        <strong>Creator Studio</strong> accounts publish cinema, shorts, and music.
+        <strong>Manual Viewers</strong> explore, follow creators, save to vault, and post notes.
       </p>
-      <form id="accountForm" class="form-stack">
+      <form id="accountForm" class="stack-form">
         <label>
-          <span>Account Type</span>
+          <span>Role</span>
           <select id="accRole">
-            <option value="creator">Creator (Can Publish Drops &amp; Host Channel)</option>
-            <option value="viewer">Manual Viewer (Browse, Follow, Like &amp; Comment)</option>
+            <option value="creator">Creator Studio (Publish &amp; Host Releases)</option>
+            <option value="viewer">Manual Viewer (Watch, Follow &amp; Curate Vault)</option>
           </select>
         </label>
         <label>
@@ -223,19 +260,19 @@
           <input type="text" id="accHandle" required placeholder="@yourhandle" />
         </label>
         <label>
-          <span>Aura Theme</span>
+          <span>Studio Cover Palette</span>
           <select id="accAccent">
-            <option value="aurora">Electric Teal &amp; Violet</option>
-            <option value="magenta">Magenta &amp; Cyan</option>
-            <option value="solar">Solar Amber &amp; Coral</option>
-            <option value="emerald">Emerald &amp; Indigo</option>
+            <option value="obsidian-gold">Obsidian &amp; Warm Gold</option>
+            <option value="emerald-jade">Deep Emerald &amp; Jade</option>
+            <option value="crimson-ember">Crimson &amp; Copper Ember</option>
+            <option value="cobalt-pearl">Midnight Cobalt &amp; Pearl</option>
           </select>
         </label>
         <label>
           <span>Bio</span>
-          <textarea id="accBio" rows="2" placeholder="Short bio..."></textarea>
+          <textarea id="accBio" rows="2" placeholder="Describe your studio or taste..."></textarea>
         </label>
-        <button type="submit" class="btn-primary">Save &amp; Continue</button>
+        <button type="submit" class="btn-gold">Enter Lounge</button>
       </form>
     </div>
   </div>

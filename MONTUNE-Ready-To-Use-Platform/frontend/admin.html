@@ -3,212 +3,286 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONTUNE — Admin Tab (OTP Gate)</title>
+  <title>MONTUNE — Private Backend Console (16-Digit Email Key)</title>
   <link rel="stylesheet" href="/frontend/backend.css" />
 </head>
 <body>
-  <div id="adminIntro" class="admin-intro">
-    <div class="admin-intro-badge">MONTUNE ADMIN GATE</div>
+  <div id="consoleSplash" class="console-splash">
+    <div class="splash-box">
+      <div class="splash-dot"></div>
+      <span>MONTUNE BACKEND CONSOLE</span>
+    </div>
   </div>
 
-  <header class="admin-header">
-    <div class="admin-brand">
-      <span class="admin-badge">ADMIN TAB</span>
-      <span>MONTUNE CONTROL ROOM</span>
-    </div>
-    <div class="admin-actions">
-      <button id="lockAdminBtn" class="admin-nav-btn hidden">Lock Session</button>
-      <a href="/frontend" target="_blank" rel="noopener" class="admin-nav-btn">Open Frontend Tab ↗</a>
-    </div>
-  </header>
-
-  <main class="admin-container">
-    <section id="otpGateCard" class="panel-box gate-card">
-      <h2>Admin OTP Verification</h2>
-      <p class="muted">
-        Admin access is restricted strictly to <strong>devallajan@gmail.com</strong>.
-        Request an OTP and enter the 6-digit code to unlock admin controls.
-      </p>
-
-      <div class="gate-row">
-        <input type="email" id="adminEmailInput" value="devallajan@gmail.com" required />
-        <button id="sendOtpBtn" class="admin-primary-btn">Send OTP</button>
-      </div>
-
-      <div id="otpStatusBox" class="otp-status hidden"></div>
-
-      <form id="verifyOtpForm" class="gate-row" style="margin-top:12px;">
-        <input type="text" id="otpCodeInput" maxlength="6" placeholder="Enter 6-digit OTP" required />
-        <button type="submit" class="admin-primary-btn">Verify &amp; Enter Admin</button>
-      </form>
-    </section>
-
-    <section id="adminDashboard" class="hidden">
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-label">Creators</div>
-          <div id="kpiCreators" class="kpi-value">0</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Manual Viewers</div>
-          <div id="kpiViewers" class="kpi-value">0</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Published Drops</div>
-          <div id="kpiUploads" class="kpi-value">0</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Total Plays</div>
-          <div id="kpiViews" class="kpi-value">0</div>
+  <div class="console-layout">
+    <!-- Left Command Rail -->
+    <aside class="console-sidebar">
+      <div class="console-logo">
+        <div class="logo-square">M</div>
+        <div>
+          <div class="logo-main">MONTUNE</div>
+          <div class="logo-sub">BACKEND CONSOLE</div>
         </div>
       </div>
 
-      <div class="admin-toolbar">
-        <button id="resetDbBtn" class="danger-btn">Reset Platform Data</button>
-      </div>
+      <nav class="console-nav">
+        <button class="c-nav active" data-pane="overview">◈ Telemetry &amp; Metrics</button>
+        <button class="c-nav" data-pane="users">◉ Creators &amp; Viewers</button>
+        <button class="c-nav" data-pane="releases">▶ Release Moderation</button>
+      </nav>
 
-      <section class="panel-box">
-        <h2>Accounts (Creator vs. Manual Viewer)</h2>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Handle</th>
-              <th>Role</th>
-              <th>Followers</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody id="adminUsersBody"></tbody>
-        </table>
+      <div class="console-bottom">
+        <button id="lockConsoleBtn" class="c-btn-outline hidden">Lock Console</button>
+        <a href="/frontend" target="_blank" rel="noopener" class="c-btn-outline">Open Public Lounge ↗</a>
+      </div>
+    </aside>
+
+    <!-- Main Console Workspace -->
+    <main class="console-main">
+      <!-- 16-Digit Email Key Gate -->
+      <section id="keyGateView" class="vault-gate">
+        <div class="vault-badge">OWNER AUTHENTICATION • 16-DIGIT NUMERIC KEY</div>
+        <h1>Unlock MONTUNE Backend Console</h1>
+        <p class="muted">
+          Like YouTube's private internal administration console, this workspace is hidden from public
+          viewers and unlocked exclusively with a <strong>16-digit numeric key</strong> dispatched to
+          <strong>devallajan@gmail.com</strong>.
+        </p>
+
+        <div class="vault-step">
+          <label>Authorized Owner Email</label>
+          <div class="vault-row">
+            <input type="email" id="ownerEmailInput" value="devallajan@gmail.com" required />
+            <button id="dispatchKeyBtn" class="c-btn-primary">Send 16-Digit Key to Email</button>
+          </div>
+        </div>
+
+        <div id="dispatchStatus" class="dispatch-banner hidden"></div>
+
+        <form id="verify16KeyForm" class="vault-step" style="margin-top:16px;">
+          <label>Enter 16-Digit Access Key (XXXX-XXXX-XXXX-XXXX)</label>
+          <div class="vault-row">
+            <input
+              type="text"
+              id="key16Input"
+              maxlength="19"
+              placeholder="0000-0000-0000-0000"
+              class="mono-input"
+              required
+            />
+            <button type="submit" class="c-btn-primary">Verify 16-Digit Key</button>
+          </div>
+        </form>
       </section>
 
-      <section class="panel-box">
-        <h2>Published Drops</h2>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Category</th>
-              <th>Plays</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody id="adminUploadsBody"></tbody>
-        </table>
+      <!-- Unlocked Console Workspace -->
+      <section id="consoleWorkspace" class="hidden">
+        <div class="workspace-topbar">
+          <div>
+            <span class="status-live">● VERIFIED SESSION: devallajan@gmail.com</span>
+            <h1 id="paneHeading">Platform Telemetry &amp; Control</h1>
+          </div>
+          <button id="resetDbBtn" class="c-btn-danger">Purge &amp; Reset Database</button>
+        </div>
+
+        <div id="pane-overview" class="console-pane">
+          <div class="metrics-row">
+            <div class="metric-box">
+              <span class="m-label">Creator Studios</span>
+              <strong id="kpiCreators" class="m-val">0</strong>
+            </div>
+            <div class="metric-box">
+              <span class="m-label">Manual Viewers</span>
+              <strong id="kpiViewers" class="m-val">0</strong>
+            </div>
+            <div class="metric-box">
+              <span class="m-label">Total Premieres</span>
+              <strong id="kpiUploads" class="m-val">0</strong>
+            </div>
+            <div class="metric-box">
+              <span class="m-label">Total Plays</span>
+              <strong id="kpiViews" class="m-val">0</strong>
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <h2>Recent Releases Overview</h2>
+            <table class="c-table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Format</th>
+                  <th>Plays</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="overviewUploadsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="pane-users" class="console-pane hidden">
+          <div class="glass-panel">
+            <h2>Registered Creators &amp; Manual Viewers</h2>
+            <table class="c-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Handle</th>
+                  <th>Role</th>
+                  <th>Followers</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="adminUsersBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="pane-releases" class="console-pane hidden">
+          <div class="glass-panel">
+            <h2>All Published Drops</h2>
+            <table class="c-table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Format</th>
+                  <th>Plays</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="adminUploadsBody"></tbody>
+            </table>
+          </div>
+        </div>
       </section>
-    </section>
-  </main>
+    </main>
+  </div>
 
   <script>
-    const TOKEN_KEY = "montune_admin_token";
-    let adminToken = sessionStorage.getItem(TOKEN_KEY) || "";
+    const TOKEN_KEY = "montune_v9_console_token";
+    let sessionToken = sessionStorage.getItem(TOKEN_KEY) || "";
 
     setTimeout(() => {
-      const intro = document.getElementById("adminIntro");
-      if (intro) intro.classList.add("done");
-    }, 1100);
+      const s = document.getElementById("consoleSplash");
+      if (s) s.classList.add("done");
+    }, 950);
+
+    // Auto-format 16-digit input as XXXX-XXXX-XXXX-XXXX
+    const keyInput = document.getElementById("key16Input");
+    keyInput.addEventListener("input", () => {
+      const digits = keyInput.value.replace(/\D/g, "").slice(0, 16);
+      keyInput.value = digits.replace(/(.{4})/g, "$1-").replace(/-$/, "");
+    });
+
+    document.querySelectorAll(".c-nav").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".c-nav").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.pane;
+        document.querySelectorAll(".console-pane").forEach((p) => p.classList.add("hidden"));
+        document.getElementById(`pane-${target}`).classList.remove("hidden");
+      });
+    });
 
     function authHeaders() {
       return {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${adminToken}`
+        Authorization: `Bearer ${sessionToken}`
       };
     }
 
     async function checkSession() {
-      if (!adminToken) {
+      if (!sessionToken) {
         showGate();
         return;
       }
-      const r = await fetch("/api/admin/session", { headers: authHeaders() });
+      const r = await fetch("/api/console/session", { headers: authHeaders() });
       const d = await r.json();
       if (d.authorized) {
-        showDashboard();
-        await loadAdminData();
+        showWorkspace();
+        await loadConsoleData();
       } else {
         sessionStorage.removeItem(TOKEN_KEY);
-        adminToken = "";
+        sessionToken = "";
         showGate();
       }
     }
 
     function showGate() {
-      document.getElementById("otpGateCard").classList.remove("hidden");
-      document.getElementById("adminDashboard").classList.add("hidden");
-      document.getElementById("lockAdminBtn").classList.add("hidden");
+      document.getElementById("keyGateView").classList.remove("hidden");
+      document.getElementById("consoleWorkspace").classList.add("hidden");
+      document.getElementById("lockConsoleBtn").classList.add("hidden");
     }
 
-    function showDashboard() {
-      document.getElementById("otpGateCard").classList.add("hidden");
-      document.getElementById("adminDashboard").classList.remove("hidden");
-      document.getElementById("lockAdminBtn").classList.remove("hidden");
+    function showWorkspace() {
+      document.getElementById("keyGateView").classList.add("hidden");
+      document.getElementById("consoleWorkspace").classList.remove("hidden");
+      document.getElementById("lockConsoleBtn").classList.remove("hidden");
     }
 
-    document.getElementById("sendOtpBtn").addEventListener("click", async () => {
-      const email = document.getElementById("adminEmailInput").value.trim();
-      const box = document.getElementById("otpStatusBox");
-      box.classList.remove("hidden");
-      box.textContent = "Sending OTP...";
+    document.getElementById("dispatchKeyBtn").addEventListener("click", async () => {
+      const email = document.getElementById("ownerEmailInput").value.trim();
+      const banner = document.getElementById("dispatchStatus");
+      banner.classList.remove("hidden");
+      banner.textContent = "Generating 16-digit key and dispatching to devallajan@gmail.com...";
 
-      const r = await fetch("/api/admin/request-otp", {
+      const r = await fetch("/api/console/send-16digit-key", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email })
       });
       const d = await r.json();
       if (!r.ok) {
-        box.textContent = d.error || "Failed to send OTP.";
+        banner.textContent = d.error || "Dispatch failed.";
         return;
       }
-      box.innerHTML = `${d.message} <br/><strong>OTP Code:</strong> <code>${d.devOtpPreview}</code>`;
-      document.getElementById("otpCodeInput").value = d.devOtpPreview || "";
+      banner.innerHTML = `${d.message}<br/><strong>16-Digit Key:</strong> <code style="font-size:1rem;color:#34d399;">${d.keyPreview}</code>`;
+      keyInput.value = d.keyPreview || "";
     });
 
-    document.getElementById("verifyOtpForm").addEventListener("submit", async (e) => {
+    document.getElementById("verify16KeyForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const email = document.getElementById("adminEmailInput").value.trim();
-      const otp = document.getElementById("otpCodeInput").value.trim();
-      const box = document.getElementById("otpStatusBox");
+      const email = document.getElementById("ownerEmailInput").value.trim();
+      const key = keyInput.value.trim();
+      const banner = document.getElementById("dispatchStatus");
 
-      const r = await fetch("/api/admin/verify-otp", {
+      const r = await fetch("/api/console/verify-16digit-key", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, otp })
+        body: JSON.stringify({ email, key })
       });
       const d = await r.json();
       if (!r.ok) {
-        box.classList.remove("hidden");
-        box.textContent = d.error || "OTP verification failed.";
+        banner.classList.remove("hidden");
+        banner.textContent = d.error || "Invalid 16-digit key.";
         return;
       }
-      adminToken = d.token;
-      sessionStorage.setItem(TOKEN_KEY, adminToken);
-      showDashboard();
-      await loadAdminData();
+      sessionToken = d.token;
+      sessionStorage.setItem(TOKEN_KEY, sessionToken);
+      showWorkspace();
+      await loadConsoleData();
     });
 
-    document.getElementById("lockAdminBtn").addEventListener("click", () => {
+    document.getElementById("lockConsoleBtn").addEventListener("click", () => {
       sessionStorage.removeItem(TOKEN_KEY);
-      adminToken = "";
+      sessionToken = "";
       showGate();
     });
 
-    async function loadAdminData() {
+    async function loadConsoleData() {
       const res = await fetch("/api/state");
       const data = await res.json();
       const users = data.users || [];
       const uploads = data.uploads || [];
       const follows = data.follows || [];
 
-      const creators = users.filter((u) => u.role !== "viewer");
-      const viewers = users.filter((u) => u.role === "viewer");
-      const totalViews = uploads.reduce((acc, u) => acc + (u.views || 0), 0);
-
-      document.getElementById("kpiCreators").textContent = creators.length;
-      document.getElementById("kpiViewers").textContent = viewers.length;
+      document.getElementById("kpiCreators").textContent = users.filter((u) => u.role !== "viewer").length;
+      document.getElementById("kpiViewers").textContent = users.filter((u) => u.role === "viewer").length;
       document.getElementById("kpiUploads").textContent = uploads.length;
-      document.getElementById("kpiViews").textContent = totalViews.toLocaleString();
+      document.getElementById("kpiViews").textContent = uploads
+        .reduce((sum, u) => sum + (u.views || 0), 0)
+        .toLocaleString();
 
       const uBody = document.getElementById("adminUsersBody");
       uBody.innerHTML = users.length
@@ -220,47 +294,49 @@
         tr.innerHTML = `
           <td>${u.name}</td>
           <td>${u.handle}</td>
-          <td>${(u.role || "creator").toUpperCase()}</td>
+          <td>${u.role === "viewer" ? "MANUAL VIEWER" : "CREATOR STUDIO"}</td>
           <td>${count}</td>
-          <td><button class="danger-btn">Remove</button></td>
+          <td><button class="c-btn-danger">Remove</button></td>
         `;
         tr.querySelector("button").onclick = async () => {
-          await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
+          await fetch(`/api/console/users/${encodeURIComponent(u.id)}`, {
             method: "DELETE",
             headers: authHeaders()
           });
-          loadAdminData();
+          loadConsoleData();
         };
         uBody.appendChild(tr);
       });
 
-      const upBody = document.getElementById("adminUploadsBody");
-      upBody.innerHTML = uploads.length
-        ? ""
-        : '<tr><td colspan="4" class="muted">No drops published yet.</td></tr>';
-      uploads.forEach((item) => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td>${item.title}</td>
-          <td>${item.category.toUpperCase()}</td>
-          <td>${(item.views || 0).toLocaleString()}</td>
-          <td><button class="danger-btn">Delete</button></td>
-        `;
-        tr.querySelector("button").onclick = async () => {
-          await fetch(`/api/admin/uploads/${encodeURIComponent(item.id)}`, {
-            method: "DELETE",
-            headers: authHeaders()
-          });
-          loadAdminData();
-        };
-        upBody.appendChild(tr);
+      ["overviewUploadsBody", "adminUploadsBody"].forEach((tbodyId) => {
+        const body = document.getElementById(tbodyId);
+        body.innerHTML = uploads.length
+          ? ""
+          : '<tr><td colspan="4" class="muted">No releases published yet.</td></tr>';
+        uploads.forEach((item) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${item.title}</td>
+            <td>${item.category.toUpperCase()}</td>
+            <td>${(item.views || 0).toLocaleString()}</td>
+            <td><button class="c-btn-danger">Delete</button></td>
+          `;
+          tr.querySelector("button").onclick = async () => {
+            await fetch(`/api/console/uploads/${encodeURIComponent(item.id)}`, {
+              method: "DELETE",
+              headers: authHeaders()
+            });
+            loadConsoleData();
+          };
+          body.appendChild(tr);
+        });
       });
     }
 
     document.getElementById("resetDbBtn").addEventListener("click", async () => {
-      if (!confirm("Reset all MONTUNE database records?")) return;
-      await fetch("/api/admin/reset", { method: "POST", headers: authHeaders() });
-      loadAdminData();
+      if (!confirm("Purge all MONTUNE records?")) return;
+      await fetch("/api/console/reset", { method: "POST", headers: authHeaders() });
+      loadConsoleData();
     });
 
     checkSession();

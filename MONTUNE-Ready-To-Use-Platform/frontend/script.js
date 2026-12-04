@@ -1,5 +1,5 @@
-const CURRENT_USER_KEY = "montune_v8_user_id";
-const THEME_KEY = "montune_v8_theme";
+const CURRENT_USER_KEY = "montune_v9_user_id";
+const THEME_KEY = "montune_v9_theme";
 
 const state = {
   users: [],
@@ -18,8 +18,6 @@ const state = {
 function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
   localStorage.setItem(THEME_KEY, theme);
-  const btn = document.getElementById("themeToggleBtn");
-  if (btn) btn.textContent = theme === "dark" ? "☀" : "☾";
 }
 
 function currentUser() {
@@ -30,10 +28,10 @@ function findUser(id) {
   return (
     state.users.find((u) => u.id === id) || {
       id,
-      name: "MONTUNE Creator",
-      handle: "@creator",
+      name: "MONTUNE Studio",
+      handle: "@studio",
       role: "creator",
-      accent: "aurora",
+      accent: "obsidian-gold",
       bio: ""
     }
   );
@@ -79,8 +77,8 @@ async function loadState() {
 
 function readHash() {
   const hash = window.location.hash || "";
-  if (hash.startsWith("#channel/")) {
-    const id = decodeURIComponent(hash.replace("#channel/", ""));
+  if (hash.startsWith("#studio/")) {
+    const id = decodeURIComponent(hash.replace("#studio/", ""));
     if (state.users.some((u) => u.id === id)) {
       state.profileId = id;
     }
@@ -90,7 +88,7 @@ function readHash() {
 function openChannel(userId) {
   state.profileId = userId;
   state.profileTab = "all";
-  window.location.hash = `channel/${encodeURIComponent(userId)}`;
+  window.location.hash = `studio/${encodeURIComponent(userId)}`;
   render();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -98,10 +96,10 @@ function openChannel(userId) {
 function goHome() {
   state.profileId = null;
   state.filter = "all";
-  if (window.location.hash.startsWith("#channel/")) {
+  if (window.location.hash.startsWith("#studio/")) {
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }
-  document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.dataset.filter === "all"));
+  document.querySelectorAll(".dock-item").forEach((c) => c.classList.toggle("active", c.dataset.filter === "all"));
   render();
 }
 
@@ -133,18 +131,22 @@ function renderTopbar() {
   const roleBadge = document.getElementById("activeRoleBadge");
 
   if (me) {
-    const roleLabel = me.role === "viewer" ? "MANUAL VIEWER" : "CREATOR";
-    roleBadge.textContent = roleLabel;
+    roleBadge.textContent = me.role === "viewer" ? "MANUAL VIEWER" : "CREATOR STUDIO";
     accBtn.textContent = `${me.name} (${me.handle})`;
     myBtn.classList.remove("hidden");
     myBtn.onclick = () => openChannel(me.id);
     pubBtn.classList.toggle("hidden", me.role === "viewer");
   } else {
     roleBadge.textContent = "MANUAL VIEWER";
-    accBtn.textContent = "Join / Switch Role";
+    accBtn.textContent = "Role & Profile";
     myBtn.classList.add("hidden");
     pubBtn.classList.remove("hidden");
   }
+
+  document.getElementById("totalDropsStat").textContent = String(state.uploads.length);
+  document.getElementById("totalCreatorsStat").textContent = String(
+    state.users.filter((u) => u.role !== "viewer").length
+  );
 }
 
 function renderCircles() {
@@ -159,21 +161,20 @@ function renderCircles() {
   row.innerHTML = "";
 
   if (!me) {
-    row.innerHTML = `<span class="muted">Select a Creator or Manual Viewer account to follow channels.</span>`;
+    row.innerHTML = `<span class="muted" style="font-size:0.78rem;">Select a role to follow creators.</span>`;
     return;
   }
   if (followed.length === 0) {
-    row.innerHTML = `<span class="muted">No followed creators yet. Search by name or @handle and follow.</span>`;
+    row.innerHTML = `<span class="muted" style="font-size:0.78rem;">No followed studios yet.</span>`;
     return;
   }
 
   followed.forEach((ch) => {
     const btn = document.createElement("button");
-    btn.className = "circle-btn";
-    btn.title = `${ch.name} (${ch.handle})`;
+    btn.className = "dock-creator-btn";
     btn.innerHTML = `
-      <span class="circle-ring"><span class="circle-inner">${initials(ch.name)}</span></span>
-      <span class="circle-name">${ch.name}</span>
+      <span class="dock-avatar">${initials(ch.name)}</span>
+      <span style="font-size:0.82rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ch.name}</span>
     `;
     btn.onclick = () => openChannel(ch.id);
     row.appendChild(btn);
@@ -211,26 +212,26 @@ function renderSearchChannels() {
     const following = isFollowing(ch.id);
     const isMe = state.currentUserId === ch.id;
     const card = document.createElement("div");
-    card.className = "channel-card";
+    card.className = "studio-mini-card";
     card.innerHTML = `
-      <div class="channel-card-open">
-        <div class="avatar-md">${initials(ch.name)}</div>
+      <div class="studio-mini-open">
+        <div class="dock-avatar" style="width:40px;height:40px;">${initials(ch.name)}</div>
         <div>
-          <div class="drop-title">${ch.name}</div>
+          <div style="font-weight:800;font-size:0.92rem;">${ch.name}</div>
           <div class="muted">${ch.handle} • ${followerCount(ch.id)} followers</div>
         </div>
       </div>
       ${
         isMe
-          ? `<button class="btn-ghost">You</button>`
-          : `<button class="btn-primary ${following ? "following" : ""}">${following ? "Following" : "Follow"}</button>`
+          ? `<button class="btn-glass">You</button>`
+          : `<button class="btn-gold ${following ? "following" : ""}">${following ? "Following" : "Follow"}</button>`
       }
     `;
-    card.querySelector(".channel-card-open").onclick = () => openChannel(ch.id);
+    card.querySelector(".studio-mini-open").onclick = () => openChannel(ch.id);
     if (isMe) {
-      card.querySelector(".btn-ghost").onclick = () => openChannel(ch.id);
+      card.querySelector(".btn-glass").onclick = () => openChannel(ch.id);
     } else {
-      card.querySelector(".btn-primary").onclick = (e) => {
+      card.querySelector(".btn-gold").onclick = (e) => {
         e.stopPropagation();
         toggleFollow(ch.id);
       };
@@ -239,27 +240,30 @@ function renderSearchChannels() {
   });
 }
 
-function buildDropCard(item) {
+function buildPremiereCard(item) {
   const owner = findUser(item.userId);
   const card = document.createElement("article");
-  card.className = "drop-card";
+  card.className = "premiere-card";
   card.innerHTML = `
-    <div class="drop-art">
-      <span class="badge">${item.category}</span>
-      <span class="badge">${item.duration}</span>
+    <div class="premiere-poster">
+      <div class="poster-badges">
+        <span class="tag-pill">${item.category}</span>
+        <span class="tag-pill">${item.duration}</span>
+      </div>
+      <div class="play-emblem">▶</div>
     </div>
-    <div class="drop-body">
-      <div class="drop-title">${item.title}</div>
-      <button class="uploader-btn">
-        <span class="avatar-xs">${initials(owner.name)}</span>
+    <div class="premiere-info">
+      <div class="premiere-title">${item.title}</div>
+      <button class="creator-link">
+        <span class="mini-crest">${initials(owner.name)}</span>
         <span>${owner.name} (${owner.handle})</span>
       </button>
       <div class="muted">${(item.views || 0).toLocaleString()} plays • ♥ ${(item.likes || []).length}</div>
     </div>
   `;
-  card.querySelector(".drop-art").onclick = () => openPlayer(item);
-  card.querySelector(".drop-title").onclick = () => openPlayer(item);
-  card.querySelector(".uploader-btn").onclick = (e) => {
+  card.querySelector(".premiere-poster").onclick = () => openPlayer(item);
+  card.querySelector(".premiere-title").onclick = () => openPlayer(item);
+  card.querySelector(".creator-link").onclick = (e) => {
     e.stopPropagation();
     openChannel(owner.id);
   };
@@ -303,12 +307,12 @@ function renderFeed() {
     );
   });
 
-  heading.textContent = q ? "Search Results" : "Featured Drops";
-  countLabel.textContent = list.length ? `${list.length} drops` : "";
+  heading.textContent = q ? "Search Results" : "Premiere Showcase";
+  countLabel.textContent = list.length ? `${list.length} releases` : "";
   grid.innerHTML = list.length
     ? ""
-    : `<p class="muted">No drops in this view yet. Switch to a Creator account and publish a release.</p>`;
-  list.forEach((item) => grid.appendChild(buildDropCard(item)));
+    : `<p class="muted">No releases in this lounge yet. Select a Creator Studio role and premiere your first drop.</p>`;
+  list.forEach((item) => grid.appendChild(buildPremiereCard(item)));
 }
 
 function renderProfile() {
@@ -320,12 +324,13 @@ function renderProfile() {
   const following = isFollowing(ch.id);
 
   const banner = document.getElementById("channelBanner");
-  banner.className = "profile-banner" + (ch.accent ? ` accent-${ch.accent}` : "");
+  banner.className = "studio-cover" + (ch.accent ? ` accent-${ch.accent}` : "");
 
   document.getElementById("channelAvatarLarge").textContent = initials(ch.name);
   document.getElementById("channelDisplayName").textContent = ch.name;
   document.getElementById("channelHandleText").textContent = ch.handle;
-  document.getElementById("channelRolePill").textContent = (ch.role || "creator").toUpperCase();
+  document.getElementById("channelRolePill").textContent =
+    ch.role === "viewer" ? "MANUAL VIEWER" : "CREATOR STUDIO";
   document.getElementById("channelBioText").textContent = ch.bio || "";
   document.getElementById("channelFollowersCount").textContent = String(followerCount(ch.id));
   document.getElementById("channelUploadsCount").textContent = String(uploads.length);
@@ -334,11 +339,11 @@ function renderProfile() {
   const btn = document.getElementById("channelFollowToggleBtn");
   if (isMe) {
     btn.textContent = "Edit Profile";
-    btn.className = "btn-ghost";
+    btn.className = "btn-glass";
     btn.onclick = openAccountModal;
   } else {
-    btn.textContent = following ? "Following ✓" : "Follow";
-    btn.className = `btn-primary ${following ? "following" : ""}`;
+    btn.textContent = following ? "Following ✓" : "Follow Studio";
+    btn.className = `btn-gold ${following ? "following" : ""}`;
     btn.onclick = () => toggleFollow(ch.id);
   }
 
@@ -348,8 +353,8 @@ function renderProfile() {
 
   const visible = uploads.filter((u) => state.profileTab === "all" || u.category === state.profileTab);
   const grid = document.getElementById("channelMediaGrid");
-  grid.innerHTML = visible.length ? "" : `<p class="muted">No drops in this tab.</p>`;
-  visible.forEach((item) => grid.appendChild(buildDropCard(item)));
+  grid.innerHTML = visible.length ? "" : `<p class="muted">No releases in this tab.</p>`;
+  visible.forEach((item) => grid.appendChild(buildPremiereCard(item)));
 }
 
 function renderComments(item) {
@@ -357,10 +362,10 @@ function renderComments(item) {
   const comments = item.comments || [];
   list.innerHTML = comments.length
     ? ""
-    : `<div class="muted">No notes yet. Be the first to post.</div>`;
+    : `<div class="muted">No audience notes yet. Start the conversation.</div>`;
   comments.forEach((c) => {
     const div = document.createElement("div");
-    div.className = "comment-item";
+    div.className = "note-item";
     div.innerHTML = `<strong>${c.author}</strong>: ${c.text}`;
     list.appendChild(div);
   });
@@ -394,7 +399,7 @@ async function openPlayer(item) {
       screen.innerHTML = `<video src="${url}" controls autoplay></video>`;
     }
   } else {
-    screen.innerHTML = `<div style="padding:18px;text-align:center;"><strong>${item.title}</strong><div class="muted" style="margin-top:6px;">Duration: ${item.duration}</div></div>`;
+    screen.innerHTML = `<div style="padding:20px;text-align:center;"><strong>${item.title}</strong><div class="muted" style="margin-top:6px;">Runtime: ${item.duration}</div></div>`;
   }
 
   document.getElementById("playerTitle").textContent = item.title;
@@ -405,7 +410,7 @@ async function openPlayer(item) {
   document.getElementById("playerLikeCount").textContent = String((item.likes || []).length);
 
   const wlBtn = document.getElementById("playerWatchLaterBtn");
-  wlBtn.textContent = state.watchLater.includes(item.id) ? "✓ Saved" : "+ Save";
+  wlBtn.textContent = state.watchLater.includes(item.id) ? "✓ In Vault" : "★ Save Vault";
   wlBtn.onclick = async () => {
     const r = await fetch("/api/watch-later", {
       method: "POST",
@@ -415,7 +420,7 @@ async function openPlayer(item) {
     if (r.ok) {
       const d = await r.json();
       state.watchLater = d.watchLater || [];
-      wlBtn.textContent = state.watchLater.includes(item.id) ? "✓ Saved" : "+ Save";
+      wlBtn.textContent = state.watchLater.includes(item.id) ? "✓ In Vault" : "★ Save Vault";
       renderFeed();
     }
   };
@@ -447,12 +452,12 @@ async function openPlayer(item) {
     fBtn.classList.remove("hidden");
     const following = isFollowing(owner.id);
     fBtn.textContent = following ? "Following" : "Follow";
-    fBtn.className = `btn-primary ${following ? "following" : ""}`;
+    fBtn.className = `btn-gold ${following ? "following" : ""}`;
     fBtn.onclick = async () => {
       await toggleFollow(owner.id);
       const now = isFollowing(owner.id);
       fBtn.textContent = now ? "Following" : "Follow";
-      fBtn.className = `btn-primary ${now ? "following" : ""}`;
+      fBtn.className = `btn-gold ${now ? "following" : ""}`;
     };
   }
 
@@ -465,7 +470,7 @@ function openAccountModal() {
   document.getElementById("accRole").value = me && me.role ? me.role : "creator";
   document.getElementById("accName").value = me ? me.name : "";
   document.getElementById("accHandle").value = me ? me.handle : "";
-  document.getElementById("accAccent").value = me && me.accent ? me.accent : "aurora";
+  document.getElementById("accAccent").value = me && me.accent ? me.accent : "obsidian-gold";
   document.getElementById("accBio").value = me ? me.bio || "" : "";
   document.getElementById("accountModal").classList.remove("hidden");
 }
@@ -477,14 +482,26 @@ function render() {
   renderProfile();
 }
 
+// Split-curtain opening reveal
+setTimeout(() => {
+  const curtain = document.getElementById("introCurtain");
+  if (curtain) curtain.classList.add("open");
+}, 650);
 setTimeout(() => {
   const curtain = document.getElementById("introCurtain");
   if (curtain) curtain.classList.add("done");
-}, 1800);
+}, 1550);
+
+// Private keyboard shortcut (Ctrl+Shift+M) for owner to open Backend Console
+window.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "m") {
+    window.open("/console", "_blank");
+  }
+});
 
 document.getElementById("themeToggleBtn").addEventListener("click", () => {
-  const cur = document.documentElement.getAttribute("data-theme") || "dark";
-  applyTheme(cur === "dark" ? "light" : "dark");
+  const cur = document.documentElement.getAttribute("data-theme") || "midnight";
+  applyTheme(cur === "midnight" ? "sand" : "midnight");
 });
 
 document.getElementById("globalSearchInput").addEventListener("input", (e) => {
@@ -502,15 +519,18 @@ document.getElementById("clearSearchBtn").addEventListener("click", () => {
 });
 
 document.getElementById("homeLogoBtn").addEventListener("click", goHome);
+document.getElementById("heroSwitchRoleBtn").addEventListener("click", openAccountModal);
+document.getElementById("heroExploreBtn").addEventListener("click", goHome);
 document.getElementById("backToFeedBtn").addEventListener("click", () => {
   state.profileId = null;
   render();
 });
 
-document.querySelectorAll(".chip").forEach((c) => {
-  c.addEventListener("click", () => {
-    state.filter = c.dataset.filter;
-    document.querySelectorAll(".chip").forEach((x) => x.classList.toggle("active", x === c));
+document.querySelectorAll(".dock-item").forEach((item) => {
+  item.addEventListener("click", () => {
+    state.profileId = null;
+    state.filter = item.dataset.filter;
+    document.querySelectorAll(".dock-item").forEach((x) => x.classList.toggle("active", x === item));
     renderFeed();
   });
 });
@@ -558,7 +578,7 @@ document.getElementById("openPublishBtn").addEventListener("click", () => {
     return;
   }
   if (me.role === "viewer") {
-    alert("Switch your role to Creator in 'Join / Switch Role' to publish drops.");
+    alert("Switch your role to Creator Studio in 'Role & Profile' to premiere releases.");
     return;
   }
   document.getElementById("publishModal").classList.remove("hidden");
@@ -654,5 +674,5 @@ window.addEventListener("hashchange", () => {
   render();
 });
 
-applyTheme(localStorage.getItem(THEME_KEY) || "dark");
+applyTheme(localStorage.getItem(THEME_KEY) || "midnight");
 loadState();

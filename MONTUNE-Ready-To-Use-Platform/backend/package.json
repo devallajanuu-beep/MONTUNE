@@ -1,12 +1,13 @@
 {
   "name": "montune-platform",
-  "version": "8.0.0",
-  "description": "MONTUNE Creator, Manual Viewer, and OTP-Protected Admin Platform",
+  "version": "9.0.0",
+  "description": "MONTUNE Creative Media Platform with 16-Digit Email Key Backend Console",
   "main": "backend/server.js",
   "scripts": {
     "start": "node backend/server.js"
   },
   "dependencies": {
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "nodemailer": "^6.9.15"
   }
 }
