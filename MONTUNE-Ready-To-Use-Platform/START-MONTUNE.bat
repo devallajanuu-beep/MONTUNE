@@ -1,8 +1,8 @@
 @echo off
-title MONTUNE Ready-To-Use Platform v6
-echo ==========================================
-echo   Starting MONTUNE Platform (v6)...
-echo ==========================================
+title MONTUNE Ready-To-Use Platform v7
+echo ==================================================
+echo   Starting MONTUNE Platform (v7)...
+echo ==================================================
 cd /d "%~dp0backend"
 if not exist "node_modules" (
   echo Installing dependencies...

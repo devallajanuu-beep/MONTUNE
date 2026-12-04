@@ -1,7 +1,7 @@
 {
   "name": "montune-backend",
-  "version": "1.6.0",
-  "description": "MONTUNE Platform v6 — Clean Channel Profiles, Following Circles & Fixed Backend CSS",
+  "version": "1.7.0",
+  "description": "MONTUNE Platform v7 \u2014 Full-Stack Video, Shorts, Music & Channel Platform",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

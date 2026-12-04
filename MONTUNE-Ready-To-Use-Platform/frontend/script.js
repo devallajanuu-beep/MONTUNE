@@ -1,22 +1,34 @@
 const CURRENT_USER_KEY = "montune_current_user_id";
+const THEME_KEY = "montune_theme";
 
 const state = {
   users: [],
   uploads: [],
   follows: [],
+  watchLater: [],
+  history: [],
   currentUserId: localStorage.getItem(CURRENT_USER_KEY) || "",
   searchQuery: "",
+  nav: "home",
   filter: "all",
   profileId: null,
-  profileTab: "all"
+  profileTab: "all",
+  activePlayerId: null
 };
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem(THEME_KEY, theme);
+  const btn = document.getElementById("themeToggleBtn");
+  if (btn) btn.textContent = theme === "dark" ? "☀" : "☾";
+}
 
 function currentUser() {
   return state.users.find((u) => u.id === state.currentUserId) || null;
 }
 
 function findUser(id) {
-  return state.users.find((u) => u.id === id) || { id, name: "MONTUNE User", handle: "@user", bio: "" };
+  return state.users.find((u) => u.id === id) || { id, name: "MONTUNE Creator", handle: "@creator", bio: "", accent: "indigo" };
 }
 
 function followerCount(userId) {
@@ -45,6 +57,8 @@ async function loadState() {
   state.users = data.users || [];
   state.uploads = data.uploads || [];
   state.follows = data.follows || [];
+  state.watchLater = data.watchLater || [];
+  state.history = data.history || [];
 
   if (state.currentUserId && !state.users.some((u) => u.id === state.currentUserId)) {
     state.currentUserId = "";
@@ -75,10 +89,22 @@ function openChannel(userId) {
 
 function goHome() {
   state.profileId = null;
+  state.nav = "home";
+  state.filter = "all";
   if (window.location.hash.startsWith("#channel/")) {
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }
+  syncNavAndChips();
   render();
+}
+
+function syncNavAndChips() {
+  document.querySelectorAll(".nav-item[data-nav]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.nav === state.nav);
+  });
+  document.querySelectorAll(".chip").forEach((c) => {
+    c.classList.toggle("active", c.dataset.filter === state.filter);
+  });
 }
 
 async function toggleFollow(targetId) {
@@ -131,7 +157,7 @@ function renderCircles() {
     return;
   }
   if (followed.length === 0) {
-    row.innerHTML = `<span class="muted">No followed channels yet. Search a name or @handle and follow.</span>`;
+    row.innerHTML = `<span class="muted">No followed channels yet. Search by name or @handle and follow.</span>`;
     return;
   }
 
@@ -222,7 +248,7 @@ function buildMediaCard(item) {
         <span class="avatar-xs">${initials(owner.name)}</span>
         <span>${owner.name} (${owner.handle})</span>
       </button>
-      <div class="muted">${(item.views || 0).toLocaleString()} views</div>
+      <div class="muted">${(item.views || 0).toLocaleString()} views • ♥ ${(item.likes || []).length}</div>
     </div>
   `;
   card.querySelector(".media-thumb").onclick = () => openPlayer(item);
@@ -239,6 +265,7 @@ function renderFeed() {
   const profileView = document.getElementById("channelProfileView");
   const grid = document.getElementById("mediaGrid");
   const heading = document.getElementById("feedHeading");
+  const countLabel = document.getElementById("feedCountLabel");
 
   if (state.profileId) {
     feedView.classList.add("hidden");
@@ -256,7 +283,30 @@ function renderFeed() {
     ? state.follows.filter((f) => f.followerId === me.id).map((f) => f.targetUserId)
     : [];
 
-  const list = state.uploads.filter((item) => {
+  let baseList = [...state.uploads];
+  let titleText = "Recent Releases";
+
+  if (state.nav === "following") {
+    baseList = baseList.filter((u) => followedIds.includes(u.userId));
+    titleText = "Following Feed";
+  } else if (state.nav === "shorts") {
+    baseList = baseList.filter((u) => u.category === "shorts");
+    titleText = "Pulse Shorts";
+  } else if (state.nav === "music") {
+    baseList = baseList.filter((u) => u.category === "music");
+    titleText = "Sonic Music";
+  } else if (state.nav === "watchlater") {
+    baseList = baseList.filter((u) => state.watchLater.includes(u.id));
+    titleText = "Watch Later";
+  } else if (state.nav === "history") {
+    const orderedIds = [...state.history].reverse();
+    baseList = orderedIds
+      .map((id) => state.uploads.find((u) => u.id === id))
+      .filter(Boolean);
+    titleText = "Watch History";
+  }
+
+  const list = baseList.filter((item) => {
     const owner = findUser(item.userId);
     if (state.filter === "following" && !followedIds.includes(item.userId)) return false;
     if (!["all", "following"].includes(state.filter) && item.category !== state.filter) return false;
@@ -269,10 +319,11 @@ function renderFeed() {
     );
   });
 
-  heading.textContent = q ? `Search Results (${list.length})` : "Recent Releases";
+  heading.textContent = q ? `Search Results` : titleText;
+  countLabel.textContent = list.length ? `${list.length} items` : "";
   grid.innerHTML = list.length
     ? ""
-    : `<p class="muted">No releases yet. Click + Publish to share something on MONTUNE.</p>`;
+    : `<p class="muted">No releases to display yet. Click + Upload to publish your first video, short, or track.</p>`;
   list.forEach((item) => grid.appendChild(buildMediaCard(item)));
 }
 
@@ -283,6 +334,9 @@ function renderProfile() {
   const views = uploads.reduce((sum, u) => sum + (u.views || 0), 0);
   const isMe = state.currentUserId === ch.id;
   const following = isFollowing(ch.id);
+
+  const banner = document.getElementById("channelBanner");
+  banner.className = "profile-banner" + (ch.accent && ch.accent !== "indigo" ? ` accent-${ch.accent}` : "");
 
   document.getElementById("channelAvatarLarge").textContent = initials(ch.name);
   document.getElementById("channelDisplayName").textContent = ch.name;
@@ -309,29 +363,55 @@ function renderProfile() {
 
   const visible = uploads.filter((u) => state.profileTab === "all" || u.category === state.profileTab);
   const grid = document.getElementById("channelMediaGrid");
-  grid.innerHTML = visible.length ? "" : `<p class="muted">No releases in this section.</p>`;
+  grid.innerHTML = visible.length ? "" : `<p class="muted">No releases in this tab.</p>`;
   visible.forEach((item) => grid.appendChild(buildMediaCard(item)));
 }
 
-function openPlayer(item) {
+function renderComments(item) {
+  const list = document.getElementById("commentsList");
+  const comments = item.comments || [];
+  list.innerHTML = comments.length
+    ? ""
+    : `<div class="muted">No comments yet. Start the conversation.</div>`;
+  comments.forEach((c) => {
+    const div = document.createElement("div");
+    div.className = "comment-item";
+    div.innerHTML = `<strong>${c.author || "Creator"}</strong>: ${c.text}`;
+    list.appendChild(div);
+  });
+}
+
+async function openPlayer(item) {
+  state.activePlayerId = item.id;
   const owner = findUser(item.userId);
   const modal = document.getElementById("playerModal");
   const screen = document.getElementById("playerScreen");
 
-  fetch(`/api/uploads/${encodeURIComponent(item.id)}/view`, { method: "POST" })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((u) => {
-      if (u) {
-        item.views = u.views;
-        document.getElementById("playerStatsText").textContent = `${item.views.toLocaleString()} views • ${item.category.toUpperCase()}`;
-      }
-    })
-    .catch(() => {});
+  const viewRes = await fetch(`/api/uploads/${encodeURIComponent(item.id)}/view`, { method: "POST" });
+  if (viewRes.ok) {
+    const updated = await viewRes.json();
+    item.views = updated.views;
+    const idx = state.uploads.findIndex((u) => u.id === item.id);
+    if (idx >= 0) state.uploads[idx] = updated;
+  }
 
-  if (item.mediaUrl && /\.(mp4|webm|ogg)(\?.*)?$/i.test(item.mediaUrl)) {
-    screen.innerHTML = `<video src="${item.mediaUrl}" controls autoplay></video>`;
+  await fetch("/api/history", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ uploadId: item.id })
+  }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d && d.history) state.history = d.history;
+  }).catch(() => {});
+
+  const url = item.mediaUrl || "";
+  if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(url) || url.startsWith("/uploads/")) {
+    if (/\.(mp3|wav|ogg|m4a)(\?.*)?$/i.test(url)) {
+      screen.innerHTML = `<audio src="${url}" controls autoplay></audio>`;
+    } else {
+      screen.innerHTML = `<video src="${url}" controls autoplay></video>`;
+    }
   } else {
-    screen.innerHTML = `<div style="padding:16px;text-align:center;"><strong>${item.title}</strong><div class="muted">${item.duration}</div></div>`;
+    screen.innerHTML = `<div style="padding:18px;text-align:center;"><strong>${item.title}</strong><div class="muted" style="margin-top:6px;">Duration: ${item.duration}</div></div>`;
   }
 
   document.getElementById("playerTitle").textContent = item.title;
@@ -339,6 +419,38 @@ function openPlayer(item) {
   document.getElementById("playerUploaderName").textContent = `${owner.name} (${owner.handle})`;
   document.getElementById("playerStatsText").textContent = `${(item.views || 0).toLocaleString()} views • ${item.category.toUpperCase()}`;
   document.getElementById("playerDesc").textContent = item.description || "";
+  document.getElementById("playerLikeCount").textContent = String((item.likes || []).length);
+
+  const wlBtn = document.getElementById("playerWatchLaterBtn");
+  const saved = state.watchLater.includes(item.id);
+  wlBtn.textContent = saved ? "✓ Watch Later" : "+ Watch Later";
+  wlBtn.onclick = async () => {
+    const r = await fetch("/api/watch-later", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uploadId: item.id })
+    });
+    if (r.ok) {
+      const d = await r.json();
+      state.watchLater = d.watchLater || [];
+      wlBtn.textContent = state.watchLater.includes(item.id) ? "✓ Watch Later" : "+ Watch Later";
+    }
+  };
+
+  document.getElementById("playerLikeBtn").onclick = async () => {
+    const actor = currentUser()?.id || "guest";
+    const r = await fetch(`/api/uploads/${encodeURIComponent(item.id)}/like`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ actorId: actor })
+    });
+    if (r.ok) {
+      const updated = await r.json();
+      item.likes = updated.likes || [];
+      document.getElementById("playerLikeCount").textContent = String(item.likes.length);
+      renderFeed();
+    }
+  };
 
   document.getElementById("playerUploaderChip").onclick = () => {
     modal.classList.add("hidden");
@@ -361,6 +473,7 @@ function openPlayer(item) {
     };
   }
 
+  renderComments(item);
   modal.classList.remove("hidden");
 }
 
@@ -368,6 +481,7 @@ function openAccountModal() {
   const me = currentUser();
   document.getElementById("accName").value = me ? me.name : "";
   document.getElementById("accHandle").value = me ? me.handle : "";
+  document.getElementById("accAccent").value = me && me.accent ? me.accent : "indigo";
   document.getElementById("accBio").value = me ? me.bio || "" : "";
   document.getElementById("accountModal").classList.remove("hidden");
 }
@@ -378,6 +492,28 @@ function render() {
   renderFeed();
   renderProfile();
 }
+
+document.getElementById("menuToggleBtn").addEventListener("click", () => {
+  document.getElementById("sideNav").classList.toggle("collapsed");
+});
+
+document.getElementById("themeToggleBtn").addEventListener("click", () => {
+  const cur = document.documentElement.getAttribute("data-theme") || "dark";
+  applyTheme(cur === "dark" ? "light" : "dark");
+});
+
+document.querySelectorAll(".nav-item[data-nav]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.profileId = null;
+    state.nav = btn.dataset.nav;
+    if (state.nav === "shorts") state.filter = "shorts";
+    else if (state.nav === "music") state.filter = "music";
+    else if (state.nav === "following") state.filter = "following";
+    else state.filter = "all";
+    syncNavAndChips();
+    render();
+  });
+});
 
 document.getElementById("globalSearchInput").addEventListener("input", (e) => {
   state.searchQuery = e.target.value;
@@ -394,12 +530,15 @@ document.getElementById("clearSearchBtn").addEventListener("click", () => {
 });
 
 document.getElementById("homeLogoBtn").addEventListener("click", goHome);
-document.getElementById("backToFeedBtn").addEventListener("click", goHome);
+document.getElementById("backToFeedBtn").addEventListener("click", () => {
+  state.profileId = null;
+  render();
+});
 
 document.querySelectorAll(".chip").forEach((c) => {
   c.addEventListener("click", () => {
     state.filter = c.dataset.filter;
-    document.querySelectorAll(".chip").forEach((x) => x.classList.toggle("active", x === c));
+    syncNavAndChips();
     renderFeed();
   });
 });
@@ -421,12 +560,13 @@ document.getElementById("accountForm").addEventListener("submit", async (e) => {
   const name = document.getElementById("accName").value.trim();
   let handle = document.getElementById("accHandle").value.trim();
   if (handle && !handle.startsWith("@")) handle = "@" + handle;
+  const accent = document.getElementById("accAccent").value;
   const bio = document.getElementById("accBio").value.trim();
 
   const res = await fetch("/api/users", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: state.currentUserId || undefined, name, handle, bio })
+    body: JSON.stringify({ id: state.currentUserId || undefined, name, handle, accent, bio })
   });
   if (res.ok) {
     const data = await res.json();
@@ -455,32 +595,80 @@ document.getElementById("publishForm").addEventListener("submit", async (e) => {
   const me = currentUser();
   if (!me) return;
 
-  const payload = {
-    userId: me.id,
-    title: document.getElementById("pubTitle").value.trim(),
-    category: document.getElementById("pubCategory").value,
-    duration: document.getElementById("pubDuration").value.trim() || "03:30",
-    mediaUrl: document.getElementById("pubMediaUrl").value.trim(),
-    description: document.getElementById("pubDescription").value.trim()
-  };
+  const submitBtn = document.getElementById("publishSubmitBtn");
+  submitBtn.disabled = true;
 
-  const res = await fetch("/api/uploads", {
+  try {
+    let finalUrl = document.getElementById("pubMediaUrl").value.trim();
+    const fileInput = document.getElementById("pubFileInput");
+    const file = fileInput && fileInput.files && fileInput.files[0];
+
+    if (file) {
+      const upRes = await fetch("/api/upload-file", {
+        method: "POST",
+        headers: {
+          "Content-Type": file.type || "application/octet-stream",
+          "x-file-name": encodeURIComponent(file.name)
+        },
+        body: file
+      });
+      if (upRes.ok) {
+        const upData = await upRes.json();
+        finalUrl = upData.url;
+      }
+    }
+
+    const payload = {
+      userId: me.id,
+      title: document.getElementById("pubTitle").value.trim(),
+      category: document.getElementById("pubCategory").value,
+      duration: document.getElementById("pubDuration").value.trim() || "03:30",
+      mediaUrl: finalUrl,
+      description: document.getElementById("pubDescription").value.trim()
+    };
+
+    const res = await fetch("/api/uploads", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) {
+      const data = await res.json();
+      state.uploads = data.uploads;
+      e.target.reset();
+      document.getElementById("publishModal").classList.add("hidden");
+      render();
+    }
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+document.getElementById("commentForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = document.getElementById("commentInput");
+  const text = input.value.trim();
+  if (!text || !state.activePlayerId) return;
+
+  const author = currentUser()?.name || "Viewer";
+  const res = await fetch(`/api/uploads/${encodeURIComponent(state.activePlayerId)}/comments`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
+    body: JSON.stringify({ author, text })
   });
   if (res.ok) {
-    const data = await res.json();
-    state.uploads = data.uploads;
-    e.target.reset();
-    document.getElementById("publishModal").classList.add("hidden");
-    render();
+    const updated = await res.json();
+    const idx = state.uploads.findIndex((u) => u.id === updated.id);
+    if (idx >= 0) state.uploads[idx] = updated;
+    input.value = "";
+    renderComments(updated);
   }
 });
 
 document.getElementById("closePlayerBtn").addEventListener("click", () => {
   document.getElementById("playerModal").classList.add("hidden");
   document.getElementById("playerScreen").innerHTML = "";
+  state.activePlayerId = null;
 });
 
 window.addEventListener("hashchange", () => {
@@ -488,4 +676,5 @@ window.addEventListener("hashchange", () => {
   render();
 });
 
+applyTheme(localStorage.getItem(THEME_KEY) || "dark");
 loadState();

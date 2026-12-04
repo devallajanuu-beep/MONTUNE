@@ -12,7 +12,11 @@
       <span class="admin-badge">MONTUNE</span>
       <span>BACKEND CONSOLE</span>
     </div>
-    <a href="/frontend" class="admin-nav-btn">← Back to MONTUNE</a>
+    <div class="admin-actions">
+      <button id="resetDbBtn" class="danger-btn">Reset Database</button>
+      <a href="/vip" class="admin-nav-btn">VIP Creators</a>
+      <a href="/frontend" class="admin-nav-btn">← Back to MONTUNE</a>
+    </div>
   </header>
 
   <main class="admin-container">
@@ -28,6 +32,10 @@
       <div class="kpi-card">
         <div class="kpi-label">Total Follows</div>
         <div id="kpiFollows" class="kpi-value">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Views</div>
+        <div id="kpiViews" class="kpi-value">0</div>
       </div>
     </div>
 
@@ -53,7 +61,7 @@
           <tr>
             <th>Title</th>
             <th>Category</th>
-            <th>Duration</th>
+            <th>Views</th>
             <th>Uploader</th>
             <th>Action</th>
           </tr>
@@ -70,10 +78,12 @@
       const users = data.users || [];
       const uploads = data.uploads || [];
       const follows = data.follows || [];
+      const totalViews = uploads.reduce((acc, u) => acc + (u.views || 0), 0);
 
       document.getElementById("kpiChannels").textContent = users.length;
       document.getElementById("kpiUploads").textContent = uploads.length;
       document.getElementById("kpiFollows").textContent = follows.length;
+      document.getElementById("kpiViews").textContent = totalViews.toLocaleString();
 
       const chBody = document.getElementById("adminChannelsBody");
       chBody.innerHTML = users.length === 0
@@ -101,7 +111,7 @@
         tr.innerHTML = `
           <td>${item.title}</td>
           <td>${item.category.toUpperCase()}</td>
-          <td>${item.duration}</td>
+          <td>${(item.views || 0).toLocaleString()}</td>
           <td>${owner ? `${owner.name} (${owner.handle})` : item.userId}</td>
           <td><button class="danger-btn">Delete</button></td>
         `;
@@ -112,6 +122,13 @@
         upBody.appendChild(tr);
       });
     }
+
+    document.getElementById("resetDbBtn").addEventListener("click", async () => {
+      if (!confirm("Reset all channels, releases, and follows?")) return;
+      await fetch("/api/reset", { method: "POST" });
+      loadAdminData();
+    });
+
     loadAdminData();
   </script>
 </body>
