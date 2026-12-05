@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MONTUNE — Boutique Cinema, Shorts & Sound Stage</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">M</div>
+      <div>
+        <div class="brand-name">MONTUNE</div>
+        <div class="brand-sub" id="currentRoleTag">MANUAL VIEWER</div>
+      </div>
+    </div>
+    <div class="search-wrap">
+      <input type="text" id="searchInput" placeholder="Find creators, @handles, films, shorts, sound..." />
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-gold" id="openPublishBtn">+ Publish Drop</button>
+      <button class="btn btn-dark" id="openRoleBtn">Role & Profile</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="nav-group-label">EXPLORE</div>
+      <button class="nav-item active" data-filter="all">✦ All Premieres</button>
+      <button class="nav-item" data-filter="cinema">◈ Cinema</button>
+      <button class="nav-item" data-filter="shorts">⚡ Vertical Shorts</button>
+      <button class="nav-item" data-filter="music">♫ Sound & Music</button>
+
+      <div class="nav-group-label">YOUR VAULT</div>
+      <button class="nav-item" data-filter="followed">◉ Followed Feed</button>
+      <button class="nav-item" data-filter="saved">★ Saved Vault</button>
+
+      <div class="nav-group-label">FOLLOWED CREATORS <span class="pill" id="followedCount">0</span></div>
+      <div id="followedList" class="muted-small">Select a role to follow creators.</div>
+    </aside>
+
+    <main class="main-area">
+      <section class="hero-card">
+        <div class="eyebrow">INDEPENDENT MEDIA LOUNGE</div>
+        <h1>Where Creators Premiere & Viewers Curate</h1>
+        <p>Creators release original cinema, shorts, and soundscapes. Manual Viewers follow favorite studios, build private vaults, and leave timestamped notes.</p>
+        <div class="hero-cta">
+          <button class="btn btn-gold" id="heroRoleBtn">Choose Creator or Viewer Role</button>
+          <button class="btn btn-dark" id="heroBrowseBtn">Browse All Premieres</button>
+        </div>
+        <div class="kpi-row">
+          <div class="kpi-box">
+            <div class="kpi-num" id="liveDropsCount">0</div>
+            <div class="kpi-label">Live Drops</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-num" id="studiosCount">0</div>
+            <div class="kpi-label">Studios</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="section-head">
+        <h2 id="feedTitle">Premiere Showcase</h2>
+      </div>
+      <div id="dropsGrid" class="drops-grid">
+        <p class="muted">No releases in this lounge yet. Select a Creator Studio role and premiere your first drop.</p>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="roleModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Role & Gmail OTP Verification</h3>
+        <button class="close-btn" data-close="roleModal">✕</button>
+      </div>
+      <div id="roleStepEmail">
+        <label>Select Role</label>
+        <select id="roleSelect">
+          <option value="creator">Creator Studio (Upload & Publish)</option>
+          <option value="viewer">Manual Viewer (Curate & Vault)</option>
+        </select>
+        <label>Studio / Display Name</label>
+        <input type="text" id="userNameInput" placeholder="e.g. Studio Noir" />
+        <label>@Handle</label>
+        <input type="text" id="userHandleInput" placeholder="@studionoir" />
+        <label>Gmail Address</label>
+        <input type="email" id="userEmailInput" placeholder="you@gmail.com" />
+        <button class="btn btn-gold full-w" id="sendOtpBtn">Send 6-Digit Gmail OTP</button>
+      </div>
+
+      <div id="roleStepVerify" class="hidden">
+        <p class="muted-small">Enter the 6-digit OTP sent to your Gmail inbox.</p>
+        <input type="text" id="otpCodeInput" maxlength="6" placeholder="123456" />
+        <button class="btn btn-gold full-w" id="verifyOtpBtn">Verify & Activate Role</button>
+      </div>
+      <div id="roleStatus" class="status-msg"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="publishModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Premiere a New Drop</h3>
+        <button class="close-btn" data-close="publishModal">✕</button>
+      </div>
+      <form id="publishForm">
+        <label>Title</label>
+        <input type="text" id="dropTitle" required placeholder="Midnight in Kyoto" />
+        <label>Format Category</label>
+        <select id="dropCategory">
+          <option value="cinema">Cinema (Up to 2 hrs)</option>
+          <option value="shorts">Vertical Short (Under 1:30s)</option>
+          <option value="music">Sound & Music</option>
+        </select>
+        <label>Description & Captions</label>
+        <textarea id="dropDesc" rows="3" placeholder="Director's notes, credits, or captions..."></textarea>
+        <label>Media File (Video / Audio)</label>
+        <input type="file" id="dropFile" accept="video/*,audio/*" required />
+        <button type="submit" class="btn btn-gold full-w">Publish Premiere</button>
+      </form>
+      <div id="publishStatus" class="status-msg"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="playerModal">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="playerTitle">Premiere Player</h3>
+        <button class="close-btn" data-close="playerModal">✕</button>
+      </div>
+      <div id="playerContainer"></div>
+      <p id="playerMeta" class="muted-small"></p>
+      <p id="playerDesc"></p>
+      <div class="player-actions">
+        <button class="btn btn-dark" id="likeDropBtn">♥ Like (<span id="playerLikes">0</span>)</button>
+        <button class="btn btn-dark" id="followCreatorBtn">+ Follow Creator</button>
+        <button class="btn btn-dark" id="saveVaultBtn">★ Save to Vault</button>
+        <button class="btn btn-danger hidden" id="deleteDropBtn">Delete Drop</button>
+      </div>
+      <div class="notes-box">
+        <h4>Timestamped Notes</h4>
+        <div id="notesList"></div>
+        <div class="note-form">
+          <input type="text" id="noteTimestamp" placeholder="0:45" style="width:80px" />
+          <input type="text" id="noteText" placeholder="Leave a timestamped note..." />
+          <button class="btn btn-gold" id="addNoteBtn">Post</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

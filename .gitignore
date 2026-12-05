@@ -1,0 +1,6 @@
+node_modules/
+.env
+OTP.env
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/data.json
