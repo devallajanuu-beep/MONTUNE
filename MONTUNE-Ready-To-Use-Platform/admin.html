@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MONTUNE — Private Backend Console (16-Letter Email Key)</title>
+  <link rel="stylesheet" href="/frontend/styles.css" />
+  <style>
+    .admin-shell {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(circle at top right, #0e241c 0%, #070d0b 55%);
+    }
+    .admin-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 28px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(7, 13, 11, 0.85);
+      backdrop-filter: blur(10px);
+    }
+    .admin-nav-pills {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .admin-pill {
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-card);
+      color: var(--text-muted);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .admin-pill.active {
+      border-color: var(--accent-emerald);
+      color: var(--text-primary);
+      background: rgba(34, 197, 139, 0.12);
+    }
+    .auth-wrapper {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 640px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 36px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .auth-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent-emerald);
+      background: rgba(34, 197, 139, 0.1);
+      border: 1px solid rgba(34, 197, 139, 0.28);
+      padding: 6px 12px;
+      border-radius: 8px;
+      margin-bottom: 18px;
+    }
+    .auth-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      margin-top: 8px;
+      margin-bottom: 22px;
+    }
+    .letter-code-input {
+      font-family: 'Courier New', monospace;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+    }
+    .status-banner {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      display: none;
+    }
+    .status-banner.info {
+      display: block;
+      background: rgba(34, 197, 139, 0.12);
+      border: 1px solid rgba(34, 197, 139, 0.35);
+      color: #86efac;
+    }
+    .status-banner.error {
+      display: block;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+    @media (max-width: 600px) {
+      .auth-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body class="admin-shell">
+  <header class="admin-topbar">
+    <div class="brand-lockup">
+      <div class="brand-logo-box">M</div>
+      <div>
+        <div class="brand-name">MONTUNE</div>
+        <div class="brand-sub">BACKEND CONSOLE</div>
+      </div>
+    </div>
+
+    <div class="admin-nav-pills">
+      <button class="admin-pill active" type="button">◈ Telemetry &amp; Metrics</button>
+      <button class="admin-pill" type="button">◉ Creators &amp; Viewers</button>
+      <button class="admin-pill" type="button">▶ Release Moderation</button>
+    </div>
+
+    <a href="/frontend/" class="btn-outline">Open Public Lounge ↗</a>
+  </header>
+
+  <main class="auth-wrapper">
+    <section class="auth-card" id="authCard">
+      <div class="auth-badge">OWNER AUTHENTICATION • 16-LETTER ACCESS KEY</div>
+      <h1 style="margin: 0 0 10px; font-size: 28px;">Unlock MONTUNE Backend Console</h1>
+      <p style="color: var(--text-muted); line-height: 1.6; margin: 0 0 26px;">
+        Like YouTube's private internal administration console, this workspace is hidden from public viewers and unlocked exclusively with a <strong style="color: var(--text-primary);">16-letter alphabetic key</strong> dispatched to <strong style="color: var(--text-primary);">devallajan@gmail.com</strong>.
+      </p>
+
+      <label class="field-label" for="ownerEmail">Authorized Owner Email</label>
+      <div class="auth-row">
+        <input id="ownerEmail" class="input-field" type="email" value="devallajan@gmail.com" />
+        <button id="sendKeyBtn" class="btn-emerald" type="button">Send 16-Letter Key to Email</button>
+      </div>
+
+      <label class="field-label" for="letterKeyInput">Enter 16-Letter Access Key (AAAA-BBBB-CCCC-DDDD)</label>
+      <div class="auth-row" style="margin-bottom: 8px;">
+        <input
+          id="letterKeyInput"
+          class="input-field letter-code-input"
+          type="text"
+          maxlength="19"
+          placeholder="XXXX-XXXX-XXXX-XXXX"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button id="verifyKeyBtn" class="btn-emerald" type="button">Verify 16-Letter Key</button>
+      </div>
+
+      <div id="authStatus" class="status-banner"></div>
+    </section>
+
+    <section class="auth-card" id="unlockedConsole" style="display: none; max-width: 820px;">
+      <div class="auth-badge">AUTHENTICATED • OWNER SESSION ACTIVE</div>
+      <h2 style="margin: 0 0 8px;">MONTUNE Studio &amp; Platform Controls</h2>
+      <p style="color: var(--text-muted); margin-bottom: 20px;">16-letter email key verified. Owner moderation and release deletion controls are now active.</p>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px;">
+        <div class="stat-box">
+          <div class="stat-label">Auth Method</div>
+          <div class="stat-val" style="font-size: 16px;">16-Letter Email OTP</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Owner Account</div>
+          <div class="stat-val" style="font-size: 15px;">devallajan@gmail.com</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Moderation Scope</div>
+          <div class="stat-val" style="font-size: 16px;">Full Delete &amp; Audit</div>
+        </div>
+      </div>
+      <a href="/frontend/" class="btn-emerald" style="display: inline-block; text-decoration: none;">Return to Public Lounge</a>
+    </section>
+  </main>
+
+  <script>
+    const letterInput = document.getElementById('letterKeyInput');
+    const sendKeyBtn = document.getElementById('sendKeyBtn');
+    const verifyKeyBtn = document.getElementById('verifyKeyBtn');
+    const ownerEmailInput = document.getElementById('ownerEmail');
+    const authStatus = document.getElementById('authStatus');
+
+    function showStatus(msg, isError = false) {
+      authStatus.textContent = msg;
+      authStatus.className = 'status-banner ' + (isError ? 'error' : 'info');
+    }
+
+    // Automatically strip digits/symbols, allow only A-Z letters, and format as XXXX-XXXX-XXXX-XXXX
+    letterInput.addEventListener('input', (e) => {
+      const lettersOnly = e.target.value.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 16);
+      const groups = lettersOnly.match(/.{1,4}/g) || [];
+      e.target.value = groups.join('-');
+    });
+
+    sendKeyBtn.addEventListener('click', async () => {
+      const email = ownerEmailInput.value.trim();
+      sendKeyBtn.disabled = true;
+      sendKeyBtn.textContent = 'Dispatching...';
+      try {
+        const res = await fetch('/api/admin/send-key', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to send key');
+        showStatus(data.message);
+      } catch (err) {
+        showStatus(err.message, true);
+      } finally {
+        sendKeyBtn.disabled = false;
+        sendKeyBtn.textContent = 'Send 16-Letter Key to Email';
+      }
+    });
+
+    verifyKeyBtn.addEventListener('click', async () => {
+      const email = ownerEmailInput.value.trim();
+      const key = letterInput.value.trim();
+      verifyKeyBtn.disabled = true;
+      verifyKeyBtn.textContent = 'Verifying...';
+      try {
+        const res = await fetch('/api/admin/verify-key', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, key }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Verification failed');
+        sessionStorage.setItem('montune_owner_token', data.token);
+        document.getElementById('authCard').style.display = 'none';
+        document.getElementById('unlockedConsole').style.display = 'block';
+      } catch (err) {
+        showStatus(err.message, true);
+      } finally {
+        verifyKeyBtn.disabled = false;
+        verifyKeyBtn.textContent = 'Verify 16-Letter Key';
+      }
+    });
+  </script>
+</body>
+</html>

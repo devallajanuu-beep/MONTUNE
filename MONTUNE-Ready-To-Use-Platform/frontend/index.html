@@ -1,282 +1,222 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="midnight">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONTUNE — Boutique Cinema, Shorts &amp; Sound Stage</title>
-  <link rel="stylesheet" href="/frontend/style.css" />
+  <title>MONTUNE — Boutique Cinema, Shorts & Sound Stage</title>
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Cinematic Curtain Reveal Animation -->
-  <div id="introCurtain" class="intro-curtain" aria-hidden="true">
-    <div class="curtain-panel left"></div>
-    <div class="curtain-panel right"></div>
-    <div class="intro-emblem">
-      <div class="emblem-diamond"><span>M</span></div>
-      <div class="emblem-title">MONTUNE</div>
-      <div class="emblem-line"></div>
-      <div class="emblem-caption">CURATED CREATOR &amp; VIEWER LOUNGE</div>
-    </div>
-  </div>
 
-  <!-- Warm Obsidian & Amber Ambient Lighting -->
-  <div class="stage-atmosphere" aria-hidden="true">
-    <div class="glow-beam beam-gold"></div>
-    <div class="glow-beam beam-emerald"></div>
-    <div class="grain-overlay"></div>
-  </div>
-
-  <!-- Floating Glass Header (No Public Admin Tab Exposed) -->
-  <header class="floating-nav">
-    <div class="brand" id="homeLogoBtn" title="Return to Lounge">
-      <div class="brand-crest">M</div>
-      <div>
-        <div class="brand-name">MONTUNE</div>
-        <div id="activeRoleBadge" class="brand-role">MANUAL VIEWER</div>
+  <!-- TOP AI FRONTEND ASSISTANT (Answers doubts strictly about MONTUNE frontend features & navigation) -->
+  <section class="ai-top-bar" aria-label="MONTUNE Frontend AI Guide">
+    <div class="ai-bar-inner">
+      <span class="ai-badge">✦ MONTUNE AI GUIDE • FRONTEND HELP</span>
+      <div class="ai-input-wrap">
+        <input
+          id="aiQuestionInput"
+          type="text"
+          placeholder="Ask any doubt about this webpage (e.g., How do I publish, use Vertical Shorts, Save Vault, or switch roles?)"
+        />
+        <button id="aiAskBtn" class="btn-emerald" type="button" style="padding: 8px 14px;">Ask AI</button>
+      </div>
+      <div class="ai-quick-chips">
+        <button class="ai-chip" data-q="How do Creator and Viewer roles work?">Roles?</button>
+        <button class="ai-chip" data-q="What are the duration rules for Cinema vs Vertical Shorts?">Durations?</button>
+        <button class="ai-chip" data-q="How do Saved Vault and Timestamped Notes work?">Vault & Notes?</button>
       </div>
     </div>
 
-    <div class="search-capsule">
-      <span class="search-icon">⌕</span>
-      <input
-        type="search"
-        id="globalSearchInput"
-        placeholder="Find creators, @handles, films, shorts, sound..."
-        autocomplete="off"
-      />
-      <button id="clearSearchBtn" class="clear-btn hidden" title="Clear">✕</button>
+    <div id="aiAnswerDrawer" class="ai-answer-drawer">
+      <div class="ai-answer-header">
+        <span>✦ MONTUNE FRONTEND ASSISTANT (WEBPAGE SCOPE ONLY)</span>
+        <button id="aiCloseBtn" type="button" style="background:none;border:none;color:var(--text-muted);cursor:pointer;">✕ Close</button>
+      </div>
+      <div id="aiAnswerBody" class="ai-answer-body"></div>
     </div>
+  </section>
 
-    <div class="nav-controls">
-      <button id="themeToggleBtn" class="pill-icon" title="Switch Atmosphere">◑</button>
-      <button id="openPublishBtn" class="btn-gold">+ Publish Drop</button>
-      <button id="myChannelBtn" class="btn-glass hidden">Studio</button>
-      <button id="openAccountBtn" class="btn-glass">Role &amp; Profile</button>
+  <!-- MAIN HEADER (Preserves Logo & Color Palette) -->
+  <header class="main-header">
+    <div class="header-grid">
+      <a href="./" class="brand-lockup">
+        <div class="brand-logo-box">M</div>
+        <div>
+          <div class="brand-name">MONTUNE</div>
+          <div class="brand-sub" id="activeRoleBadge">MANUAL VIEWER</div>
+        </div>
+      </a>
+
+      <div class="search-bar">
+        <span class="search-icon">⌕</span>
+        <input id="searchInput" type="text" placeholder="Find creators, @handles, films, shorts, sound..." />
+      </div>
+
+      <div class="header-actions">
+        <button id="openPublishBtn" class="btn-emerald" type="button">+ Publish Drop</button>
+        <button id="openRoleBtn" class="btn-outline" type="button">Role &amp; Profile</button>
+        <a href="/admin" class="btn-outline" title="Owner 16-Letter Key Console">Owner Console</a>
+      </div>
     </div>
   </header>
 
-  <!-- Asymmetric Dual-Rail Layout -->
-  <div class="lounge-shell">
-    <!-- Left Vertical Dock -->
-    <aside class="vertical-dock" aria-label="Stage Navigation">
-      <div class="dock-group">
-        <div class="dock-label">EXPLORE</div>
-        <button class="dock-item active" data-filter="all">✦ All Premieres</button>
-        <button class="dock-item" data-filter="cinema">◈ Cinema</button>
-        <button class="dock-item" data-filter="shorts">⚡ Vertical Shorts</button>
-        <button class="dock-item" data-filter="music">♫ Sound &amp; Music</button>
+  <!-- RESTRUCTURED TWO-COLUMN STAGE + RIGHT RAIL -->
+  <div class="app-container">
+    <main>
+      <!-- Horizontal Stage Filter Bar -->
+      <div class="stage-tabs-bar">
+        <div class="stage-tabs" id="categoryTabs">
+          <button class="stage-tab active" data-filter="all">✦ All Premieres</button>
+          <button class="stage-tab" data-filter="cinema">◈ Cinema</button>
+          <button class="stage-tab" data-filter="shorts">⚡ Vertical Shorts</button>
+          <button class="stage-tab" data-filter="sound">♫ Sound &amp; Music</button>
+          <button class="stage-tab" data-filter="followed">◉ Followed Feed</button>
+          <button class="stage-tab" data-filter="vault">★ Saved Vault</button>
+        </div>
+
+        <select id="sortSelect" class="select-field" style="width: auto; padding: 8px 12px; font-size: 12px;">
+          <option value="newest">Sort: Latest Premieres</option>
+          <option value="likes">Sort: Most Applauded</option>
+        </select>
       </div>
 
-      <div class="dock-group">
-        <div class="dock-label">YOUR VAULT</div>
-        <button class="dock-item" data-filter="following">◉ Followed Feed</button>
-        <button class="dock-item" data-filter="watchlater">★ Saved Vault</button>
-      </div>
-
-      <div class="dock-group">
-        <div class="dock-label">FOLLOWED CREATORS <span id="followingCountBadge" class="mini-count">0</span></div>
-        <div id="followedCirclesRow" class="dock-creators"></div>
-      </div>
-    </aside>
-
-    <!-- Main Content Stage -->
-    <main id="feedView" class="stage-main">
-      <!-- Spotlight Marquee Card -->
-      <section class="marquee-banner">
-        <div class="marquee-copy">
-          <span class="marquee-kicker">INDEPENDENT MEDIA LOUNGE</span>
-          <h1>Where Creators Premiere &amp; Viewers Curate</h1>
-          <p>
-            Creators release original cinema, shorts, and soundscapes. Manual Viewers follow
-            favorite studios, build private vaults, and leave timestamped notes.
+      <!-- Independent Media Lounge Hero -->
+      <section class="hero-banner">
+        <div>
+          <div class="hero-kicker">INDEPENDENT MEDIA LOUNGE</div>
+          <h1 class="hero-title">Where Creators Premiere &amp; Viewers Curate</h1>
+          <p class="hero-desc">
+            Creators release original cinema (up to 2 hours), vertical shorts (under 1:30), and soundscapes. Manual Viewers follow favorite studios, build private vaults, and leave timestamped notes.
           </p>
-          <div class="marquee-actions">
-            <button id="heroSwitchRoleBtn" class="btn-gold">Choose Creator or Viewer Role</button>
-            <button id="heroExploreBtn" class="btn-glass">Browse All Premieres</button>
+          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button id="heroRoleBtn" class="btn-emerald" type="button">Choose Creator or Viewer Role</button>
+            <button id="heroBrowseBtn" class="btn-outline" type="button">Browse All Premieres</button>
           </div>
         </div>
-        <div class="marquee-stats">
-          <div class="stat-tile">
-            <span class="stat-num" id="totalDropsStat">0</span>
-            <span class="stat-lbl">Live Drops</span>
+
+        <div class="hero-stats">
+          <div class="stat-box">
+            <div class="stat-val" id="liveDropsCount">0</div>
+            <div class="stat-label">Live Drops</div>
           </div>
-          <div class="stat-tile">
-            <span class="stat-num" id="totalCreatorsStat">0</span>
-            <span class="stat-lbl">Studios</span>
+          <div class="stat-box">
+            <div class="stat-val" id="studiosCount">0</div>
+            <div class="stat-label">Studios</div>
           </div>
         </div>
       </section>
 
-      <!-- Matching Creators -->
-      <section id="searchChannelsSection" class="section-block hidden">
-        <h2 class="section-title">Matching Studios &amp; Viewers</h2>
-        <div id="searchChannelsGrid" class="studios-grid"></div>
-      </section>
+      <!-- Premiere Showcase -->
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <h2 style="margin: 0; font-size: 18px;" id="showcaseHeading">Premiere Showcase</h2>
+        <span style="font-size: 12px; color: var(--text-muted);" id="filterSummary">Showing all releases</span>
+      </div>
 
-      <!-- Editorial Bento Showcase -->
-      <section class="section-block">
-        <div class="section-top">
-          <h2 id="feedHeading" class="section-title">Premiere Showcase</h2>
-          <span id="feedCountLabel" class="muted"></span>
-        </div>
-        <div id="mediaGrid" class="bento-grid"></div>
-      </section>
+      <div id="mediaGrid" class="media-grid"></div>
     </main>
 
-    <!-- Studio / Creator Profile View -->
-    <section id="channelProfileView" class="stage-main hidden">
-      <button id="backToFeedBtn" class="btn-glass" style="margin-bottom:16px;">← Return to Lounge</button>
-
-      <div id="channelBanner" class="studio-cover"></div>
-
-      <div class="studio-header-card">
-        <div id="channelAvatarLarge" class="studio-crest"></div>
-        <div class="studio-meta">
-          <div class="studio-title-line">
-            <h1 id="channelDisplayName">Studio</h1>
-            <span id="channelHandleText" class="handle">@handle</span>
-            <span id="channelRolePill" class="role-badge">CREATOR</span>
-          </div>
-          <p id="channelBioText" class="studio-bio"></p>
-          <div class="studio-metrics">
-            <span><strong id="channelFollowersCount">0</strong> Followers</span>
-            <span>•</span>
-            <span><strong id="channelUploadsCount">0</strong> Releases</span>
-            <span>•</span>
-            <span><strong id="channelViewsCount">0</strong> Plays</span>
-          </div>
+    <!-- RIGHT RAIL: Active Identity, Followed Studios & Timestamped Notes -->
+    <aside class="right-rail">
+      <div class="rail-card">
+        <div class="rail-title">Active Session Identity</div>
+        <div id="profileSummary" style="font-size: 13px; color: var(--text-muted); line-height: 1.5;">
+          Currently browsing as <strong style="color: var(--text-primary);">Manual Viewer</strong>. Select a Creator Studio role to premiere drops.
         </div>
-        <button id="channelFollowToggleBtn" class="btn-gold">Follow Studio</button>
       </div>
 
-      <div class="tab-strip">
-        <button class="tab-btn active" data-tab="all">All Releases</button>
-        <button class="tab-btn" data-tab="cinema">Cinema</button>
-        <button class="tab-btn" data-tab="shorts">Shorts</button>
-        <button class="tab-btn" data-tab="music">Music</button>
+      <div class="rail-card">
+        <div class="rail-title">Followed Studios (<span id="followedCount">0</span>)</div>
+        <div id="followedList" style="font-size: 13px; color: var(--text-muted);">
+          No studios followed yet. Follow any creator on a premiere card.
+        </div>
       </div>
 
-      <div id="channelMediaGrid" class="bento-grid"></div>
-    </section>
+      <div class="rail-card">
+        <div class="rail-title">Timestamped Viewer Notes</div>
+        <div id="notesList" style="font-size: 13px; color: var(--text-muted); display: flex; flex-direction: column; gap: 8px;">
+          Click "Note" on any premiere to bookmark a specific timestamp.
+        </div>
+      </div>
+    </aside>
   </div>
 
-  <!-- Theater Player Modal -->
-  <div id="playerModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-theater">
-      <button id="closePlayerBtn" class="modal-close">✕</button>
-      <div id="playerScreen" class="theater-screen"></div>
-      <div class="theater-head">
-        <h2 id="playerTitle"></h2>
-        <div class="theater-btns">
-          <button id="playerLikeBtn" class="btn-glass">♥ <span id="playerLikeCount">0</span></button>
-          <button id="playerWatchLaterBtn" class="btn-glass">★ Save Vault</button>
-        </div>
+  <!-- MODAL: ROLE & PROFILE -->
+  <div id="roleModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 style="margin: 0;">Role &amp; Studio Profile</h3>
+        <button class="btn-outline" type="button" onclick="closeModal('roleModal')">✕</button>
       </div>
-      <div class="theater-creator-row">
-        <button id="playerUploaderChip" class="creator-chip">
-          <span id="playerUploaderAvatar" class="mini-crest"></span>
-          <span id="playerUploaderName"></span>
-        </button>
-        <button id="playerFollowBtn" class="btn-gold">Follow</button>
+      <div style="margin-bottom: 14px;">
+        <label class="field-label">Select Mode</label>
+        <select id="roleSelect" class="select-field">
+          <option value="viewer">Manual Viewer (Curate, Vault &amp; Timestamp Notes)</option>
+          <option value="creator">Creator Studio (Publish Cinema, Shorts &amp; Sound)</option>
+        </select>
       </div>
-      <div id="playerStatsText" class="muted"></div>
-      <p id="playerDesc" class="theater-desc"></p>
-
-      <div class="notes-panel">
-        <h3>Audience &amp; Creator Notes</h3>
-        <form id="commentForm" class="note-form">
-          <input type="text" id="commentInput" placeholder="Share a note on this premiere..." required />
-          <button type="submit" class="btn-gold">Post</button>
-        </form>
-        <div id="commentsList" class="notes-list"></div>
+      <div style="margin-bottom: 14px;">
+        <label class="field-label">Display Name / Studio Title</label>
+        <input id="studioNameInput" class="input-field" type="text" placeholder="e.g., Kaveri Visuals" />
       </div>
+      <div style="margin-bottom: 18px;">
+        <label class="field-label">@Handle</label>
+        <input id="studioHandleInput" class="input-field" type="text" placeholder="@kaveristudio" />
+      </div>
+      <button id="saveRoleBtn" class="btn-emerald" style="width: 100%;" type="button">Activate Profile</button>
     </div>
   </div>
 
-  <!-- Creator Publish Modal -->
-  <div id="publishModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <button id="closePublishBtn" class="modal-close">✕</button>
-      <h3>Premiere New Release</h3>
-      <form id="publishForm" class="stack-form">
-        <label>
-          <span>Release Title</span>
-          <input type="text" id="pubTitle" required placeholder="e.g. Midnight Monsoon Session" />
-        </label>
-        <div class="two-col">
-          <label>
-            <span>Format</span>
-            <select id="pubCategory">
-              <option value="cinema">Cinema</option>
-              <option value="shorts">Vertical Shorts</option>
-              <option value="music">Sound &amp; Music</option>
-            </select>
-          </label>
-          <label>
-            <span>Runtime</span>
-            <input type="text" id="pubDuration" value="03:30" required />
-          </label>
-        </div>
-        <label>
-          <span>Upload Video or Audio File</span>
-          <input type="file" id="pubFileInput" accept="video/*,audio/*" />
-        </label>
-        <label>
-          <span>Or Direct Stream URL</span>
-          <input type="url" id="pubMediaUrl" placeholder="https://..." />
-        </label>
-        <label>
-          <span>Program Notes</span>
-          <textarea id="pubDescription" rows="3" placeholder="Story, credits, or mood notes..."></textarea>
-        </label>
-        <button type="submit" id="publishSubmitBtn" class="btn-gold">Premiere Now</button>
-      </form>
+  <!-- MODAL: PUBLISH DROP -->
+  <div id="publishModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 style="margin: 0;">Premiere New Drop</h3>
+        <button class="btn-outline" type="button" onclick="closeModal('publishModal')">✕</button>
+      </div>
+      <div style="margin-bottom: 12px;">
+        <label class="field-label">Release Format</label>
+        <select id="dropFormat" class="select-field">
+          <option value="cinema">◈ Cinema (Up to 2 hours)</option>
+          <option value="shorts">⚡ Vertical Shorts (Under 1:30)</option>
+          <option value="sound">♫ Sound &amp; Music</option>
+        </select>
+      </div>
+      <div style="margin-bottom: 12px;">
+        <label class="field-label">Premiere Title</label>
+        <input id="dropTitle" class="input-field" type="text" placeholder="e.g., Monsoon Nocturne in 4K" />
+      </div>
+      <div style="margin-bottom: 12px;">
+        <label class="field-label">Duration (MM:SS or HH:MM:SS)</label>
+        <input id="dropDuration" class="input-field" type="text" placeholder="e.g., 01:15 for Shorts or 18:40 for Cinema" />
+      </div>
+      <div style="margin-bottom: 16px;">
+        <label class="field-label">Description &amp; Captions</label>
+        <textarea id="dropCaption" class="textarea-field" rows="3" placeholder="Add release notes, credits, or captions..."></textarea>
+      </div>
+      <button id="submitDropBtn" class="btn-emerald" style="width: 100%;" type="button">Publish to Lounge</button>
     </div>
   </div>
 
-  <!-- Role & Profile Switcher Modal -->
-  <div id="accountModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <button id="closeAccountBtn" class="modal-close">✕</button>
-      <h3>Select Your MONTUNE Role</h3>
-      <p class="muted">
-        <strong>Creator Studio</strong> accounts publish cinema, shorts, and music.
-        <strong>Manual Viewers</strong> explore, follow creators, save to vault, and post notes.
-      </p>
-      <form id="accountForm" class="stack-form">
-        <label>
-          <span>Role</span>
-          <select id="accRole">
-            <option value="creator">Creator Studio (Publish &amp; Host Releases)</option>
-            <option value="viewer">Manual Viewer (Watch, Follow &amp; Curate Vault)</option>
-          </select>
-        </label>
-        <label>
-          <span>Display Name</span>
-          <input type="text" id="accName" required placeholder="Your name or studio" />
-        </label>
-        <label>
-          <span>@Handle</span>
-          <input type="text" id="accHandle" required placeholder="@yourhandle" />
-        </label>
-        <label>
-          <span>Studio Cover Palette</span>
-          <select id="accAccent">
-            <option value="obsidian-gold">Obsidian &amp; Warm Gold</option>
-            <option value="emerald-jade">Deep Emerald &amp; Jade</option>
-            <option value="crimson-ember">Crimson &amp; Copper Ember</option>
-            <option value="cobalt-pearl">Midnight Cobalt &amp; Pearl</option>
-          </select>
-        </label>
-        <label>
-          <span>Bio</span>
-          <textarea id="accBio" rows="2" placeholder="Describe your studio or taste..."></textarea>
-        </label>
-        <button type="submit" class="btn-gold">Enter Lounge</button>
-      </form>
+  <!-- MODAL: TIMESTAMPED NOTE -->
+  <div id="noteModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 style="margin: 0;">Add Timestamped Note</h3>
+        <button class="btn-outline" type="button" onclick="closeModal('noteModal')">✕</button>
+      </div>
+      <p id="noteTargetTitle" style="font-size: 13px; color: var(--accent-emerald); margin-top: 0;"></p>
+      <div style="margin-bottom: 12px;">
+        <label class="field-label">Timestamp (e.g., 00:42)</label>
+        <input id="noteTimestamp" class="input-field" type="text" placeholder="00:42" />
+      </div>
+      <div style="margin-bottom: 16px;">
+        <label class="field-label">Your Curated Note</label>
+        <input id="noteText" class="input-field" type="text" placeholder="Great lighting transition here..." />
+      </div>
+      <button id="saveNoteBtn" class="btn-emerald" style="width: 100%;" type="button">Save Timestamp Note</button>
     </div>
   </div>
 
-  <script src="/frontend/script.js"></script>
+  <script src="script.js"></script>
 </body>
 </html>

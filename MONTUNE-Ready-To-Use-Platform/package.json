@@ -1,13 +1,14 @@
 {
   "name": "montune-platform",
-  "version": "9.0.0",
-  "description": "MONTUNE Creative Media Platform with 16-Digit Email Key Backend Console",
-  "main": "backend/server.js",
+  "version": "2.0.0",
+  "description": "MONTUNE Boutique Cinema, Shorts & Sound Stage with 16-Letter Email Owner Key",
+  "main": "server.js",
   "scripts": {
-    "start": "node backend/server.js"
+    "start": "node server.js"
   },
   "dependencies": {
+    "dotenv": "^16.4.5",
     "express": "^4.19.2",
-    "nodemailer": "^6.9.15"
+    "nodemailer": "^6.9.13"
   }
 }
