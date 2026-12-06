@@ -50,6 +50,8 @@ if (fs.existsSync(FRONTEND_DIR)) {
 }
 
 const PERMANENT_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "devallajan@gmail.com").trim().toLowerCase();
+const BREVO_SENDER_EMAIL = (process.env.BREVO_SENDER_EMAIL || PERMANENT_ADMIN_EMAIL).trim().toLowerCase();
+const BREVO_SENDER_NAME = (process.env.BREVO_SENDER_NAME || "MONTUNE").trim();
 
 function normalizeAppPassword(raw) {
   if (typeof raw !== "string") return "";
@@ -94,23 +96,29 @@ function saveAppPasswordToEnv(newPass) {
   process.env.EMAIL_APP_PASSWORD = clean;
 }
 
+function getBrevoApiKey() {
+  const raw = (process.env.BREVO_API_KEY || "").trim();
+  return raw || "";
+}
+
 function createGmailTransporter(appPassword) {
   return nodemailer.createTransport({
     host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
+    port: 587,
+    secure: false, // STARTTLS on port 587
+    requireTLS: true,
     auth: {
       user: PERMANENT_ADMIN_EMAIL,
       pass: appPassword
     },
-    connectionTimeout: 15000,
-    greetingTimeout: 10000,
-    socketTimeout: 20000
+    connectionTimeout: 20000,
+    greetingTimeout: 15000,
+    socketTimeout: 25000
   });
 }
 
 function classifyMailerError(err) {
-  const code = (err && err.code) || "SMTP_ERROR";
+  const code = (err && err.code) || "MAIL_ERROR";
   const responseCode = err && err.responseCode;
   const rawMessage = (err && (err.response || err.message)) || "Unknown mail error";
 
@@ -127,7 +135,7 @@ function classifyMailerError(err) {
     return {
       status: 503,
       needGmailSetup: false,
-      error: `Could not connect to Gmail SMTP (${code}). Check outbound network/firewall settings and retry.`,
+      error: `Could not connect to mail server (${code}). Check outbound network/firewall settings and retry.`,
       detail: rawMessage
     };
   }
@@ -247,29 +255,69 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-async function sendOtpEmail(appPass) {
+async function sendOtpEmail(appPass, overrideBrevoKey = "") {
   const otp = crypto.randomInt(100000, 999999).toString();
-  const transporter = createGmailTransporter(appPass);
+  const brevoApiKey = (overrideBrevoKey || getBrevoApiKey()).trim();
+  let deliveryMethod = "GMAIL_SMTP";
 
-  await transporter.verify();
-
-  await transporter.sendMail({
-    from: `"MONTUNE Security" <${PERMANENT_ADMIN_EMAIL}>`,
-    to: PERMANENT_ADMIN_EMAIL,
-    subject: "MONTUNE Backend Console — 6-Digit Login OTP",
-    text: `Your MONTUNE Backend Console OTP is ${otp}. Valid for 5 minutes.`,
-    html: `
-      <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:480px;margin:0 auto;padding:26px;border-radius:14px;background:#090b10;border:1px solid #43351b;color:#f5f2eb;">
-        <div style="font-size:11px;letter-spacing:2px;color:#d4af37;font-weight:700;">MONTUNE EXECUTIVE SECURITY</div>
-        <h2 style="margin:10px 0 12px;color:#ffffff;">Admin Login OTP</h2>
-        <p style="color:#b8b2a6;font-size:14px;">Enter this 6-digit code in your MONTUNE Backend Console:</p>
-        <div style="margin:18px 0;padding:16px;background:#141822;border:1px solid #d4af37;border-radius:10px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#ffe08a;">
-          ${otp}
-        </div>
-        <p style="color:#8c8578;font-size:12px;">Valid for 5 minutes. Delivered strictly to your Gmail inbox.</p>
+  const subject = "MONTUNE Backend Console — 6-Digit Login OTP";
+  const text = `Your MONTUNE Backend Console OTP is ${otp}. Valid for 5 minutes.`;
+  const html = `
+    <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:480px;margin:0 auto;padding:26px;border-radius:14px;background:#090b10;border:1px solid #43351b;color:#f5f2eb;">
+      <div style="font-size:11px;letter-spacing:2px;color:#d4af37;font-weight:700;">MONTUNE EXECUTIVE SECURITY</div>
+      <h2 style="margin:10px 0 12px;color:#ffffff;">Admin Login OTP</h2>
+      <p style="color:#b8b2a6;font-size:14px;">Enter this 6-digit code in your MONTUNE Backend Console:</p>
+      <div style="margin:18px 0;padding:16px;background:#141822;border:1px solid #d4af37;border-radius:10px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#ffe08a;">
+        ${otp}
       </div>
-    `
-  });
+      <p style="color:#8c8578;font-size:12px;">Valid for 5 minutes. Delivered strictly to your email inbox.</p>
+    </div>
+  `;
+
+  if (brevoApiKey) {
+    deliveryMethod = "BREVO_API";
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "api-key": brevoApiKey,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        sender: {
+          name: BREVO_SENDER_NAME,
+          email: BREVO_SENDER_EMAIL
+        },
+        to: [
+          {
+            email: PERMANENT_ADMIN_EMAIL,
+            name: "MONTUNE Admin"
+          }
+        ],
+        subject,
+        htmlContent: html,
+        textContent: text
+      })
+    });
+
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const err = new Error(payload?.message || `Brevo API HTTP ${response.status}`);
+      err.code = `BREVO_${response.status}`;
+      err.response = JSON.stringify(payload);
+      throw err;
+    }
+  } else {
+    const transporter = createGmailTransporter(appPass);
+    await transporter.verify();
+    await transporter.sendMail({
+      from: `"MONTUNE Security" <${PERMANENT_ADMIN_EMAIL}>`,
+      to: PERMANENT_ADMIN_EMAIL,
+      subject,
+      text,
+      html
+    });
+  }
 
   emailOtpStore.set(PERMANENT_ADMIN_EMAIL, {
     otp,
@@ -278,36 +326,42 @@ async function sendOtpEmail(appPass) {
   });
 
   const db = loadDb();
-  addAudit(db, PERMANENT_ADMIN_EMAIL, "OTP_SENT_GMAIL", "6-digit OTP delivered to Gmail inbox");
+  addAudit(db, PERMANENT_ADMIN_EMAIL, `OTP_SENT_${deliveryMethod}`, "6-digit OTP delivered to admin inbox");
   saveDb(db);
 }
 
 app.get("/api/health", (req, res) => {
   const pass = getAppPassword();
+  const brevoConfigured = Boolean(getBrevoApiKey());
   res.json({
     ok: true,
     permanentAdmin: PERMANENT_ADMIN_EMAIL,
-    gmailConnected: isValidAppPassword(pass)
+    brevoConnected: brevoConfigured,
+    gmailConnected: brevoConfigured || isValidAppPassword(pass)
   });
 });
 
-// Verify App Password with Gmail SMTP before saving & sending OTP
+// Verify App Password or Brevo key before saving & sending OTP
 app.post("/api/admin/connect-gmail", async (req, res) => {
+  const brevoKey = (req.body.brevoApiKey || "").trim();
   const appPassword = normalizeAppPassword(req.body.appPassword || "");
-  if (!isValidAppPassword(appPassword)) {
+
+  if (!brevoKey && !isValidAppPassword(appPassword)) {
     return res.status(400).json({
       needGmailSetup: true,
-      error: `Enter a valid 16-character Google App Password (received ${appPassword.length} characters after removing spaces).`
+      error: `Enter a valid 16-character Google App Password (received ${appPassword.length} characters after removing spaces) or configure BREVO_API_KEY.`
     });
   }
 
   try {
-    await sendOtpEmail(appPassword);
-    saveAppPasswordToEnv(appPassword);
+    await sendOtpEmail(appPassword, brevoKey);
+    if (isValidAppPassword(appPassword)) {
+      saveAppPasswordToEnv(appPassword);
+    }
     return res.json({ success: true, gmailConnected: true, expiresInSeconds: 300 });
   } catch (err) {
     const info = classifyMailerError(err);
-    console.error("[Connect Gmail Error]", info.detail);
+    console.error("[Connect Mail Error]", info.detail);
     return res.status(info.status).json({
       needGmailSetup: info.needGmailSetup,
       error: info.error
@@ -321,13 +375,14 @@ app.post("/api/admin/send-email-otp", async (req, res) => {
     return res.status(403).json({ error: `Restricted to ${PERMANENT_ADMIN_EMAIL}` });
   }
 
+  const brevoConfigured = Boolean(getBrevoApiKey());
   const inlinePass = normalizeAppPassword(req.body.appPassword || "");
   const appPass = isValidAppPassword(inlinePass) ? inlinePass : getAppPassword();
 
-  if (!isValidAppPassword(appPass)) {
+  if (!brevoConfigured && !isValidAppPassword(appPass)) {
     return res.status(400).json({
       needGmailSetup: true,
-      error: "One-time Gmail connection required: paste your 16-character Gmail App Password below to activate OTP delivery."
+      error: "Add BREVO_API_KEY in Render Environment or paste a 16-character Gmail App Password to activate OTP delivery."
     });
   }
 
@@ -373,7 +428,7 @@ app.post("/api/admin/verify-email-otp", (req, res) => {
   adminSessions.set(token, { email, createdAt: Date.now(), expiresAt });
 
   const db = loadDb();
-  addAudit(db, email, "ADMIN_LOGIN", "Admin unlocked console via Gmail OTP");
+  addAudit(db, email, "ADMIN_LOGIN", "Admin unlocked console via OTP");
   saveDb(db);
   res.json({ success: true, token, email, expiresAt });
 });
