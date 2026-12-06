@@ -8,8 +8,11 @@ const crypto = require("crypto");
 const multer = require("multer");
 
 const app = express();
+const PORT = process.env.PORT || 3000;
+
 app.use(cors());
 app.use(express.json({ limit: "15mb" }));
+app.use(express.urlencoded({ extended: true }));
 
 // SECURITY LOCK: Block public access to sensitive backend files, .env, and raw database JSON
 app.use((req, res, next) => {
@@ -48,12 +51,93 @@ if (fs.existsSync(FRONTEND_DIR)) {
 
 const PERMANENT_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "devallajan@gmail.com").trim().toLowerCase();
 
-if (!fs.existsSync(ENV_FILE)) {
-  fs.writeFileSync(
-    ENV_FILE,
-    "PORT=3000\nADMIN_EMAIL=devallajan@gmail.com\nEMAIL_USER=devallajan@gmail.com\nEMAIL_APP_PASSWORD=\n",
-    "utf8"
-  );
+function normalizeAppPassword(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[^a-zA-Z0-9]/g, "").trim();
+}
+
+function isValidAppPassword(pw) {
+  return typeof pw === "string" && /^[a-zA-Z0-9]{16}$/.test(pw);
+}
+
+function getAppPassword() {
+  if (process.env.EMAIL_APP_PASSWORD) {
+    const envPass = normalizeAppPassword(process.env.EMAIL_APP_PASSWORD);
+    if (isValidAppPassword(envPass)) return envPass;
+  }
+  if (fs.existsSync(ENV_FILE)) {
+    const raw = fs.readFileSync(ENV_FILE, "utf8");
+    const match = raw.match(/^EMAIL_APP_PASSWORD=(.*)$/m);
+    if (match && match[1]) {
+      return normalizeAppPassword(match[1]);
+    }
+  }
+  return "";
+}
+
+function saveAppPasswordToEnv(newPass) {
+  const clean = normalizeAppPassword(newPass);
+  const content = [
+    `PORT=${PORT}`,
+    `ADMIN_EMAIL=${PERMANENT_ADMIN_EMAIL}`,
+    `EMAIL_USER=${PERMANENT_ADMIN_EMAIL}`,
+    `EMAIL_APP_PASSWORD=${clean}`
+  ].join("\n") + "\n";
+
+  try {
+    fs.writeFileSync(ENV_FILE, content, "utf8");
+  } catch (err) {
+    console.warn("[ENV Write Warning]", err.message);
+  }
+
+  process.env.EMAIL_USER = PERMANENT_ADMIN_EMAIL;
+  process.env.EMAIL_APP_PASSWORD = clean;
+}
+
+function createGmailTransporter(appPassword) {
+  return nodemailer.createTransport({
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    auth: {
+      user: PERMANENT_ADMIN_EMAIL,
+      pass: appPassword
+    },
+    connectionTimeout: 15000,
+    greetingTimeout: 10000,
+    socketTimeout: 20000
+  });
+}
+
+function classifyMailerError(err) {
+  const code = (err && err.code) || "SMTP_ERROR";
+  const responseCode = err && err.responseCode;
+  const rawMessage = (err && (err.response || err.message)) || "Unknown mail error";
+
+  if (responseCode === 535 || /535|Invalid login|Username and Password not accepted/i.test(rawMessage)) {
+    return {
+      status: 401,
+      needGmailSetup: true,
+      error: "Gmail rejected the App Password. Re-enter a valid 16-character Google App Password below.",
+      detail: rawMessage
+    };
+  }
+
+  if (["ETIMEDOUT", "ECONNECTION", "ESOCKET", "ECONNREFUSED", "ENETUNREACH"].includes(code)) {
+    return {
+      status: 503,
+      needGmailSetup: false,
+      error: `Could not connect to Gmail SMTP (${code}). Check outbound network/firewall settings and retry.`,
+      detail: rawMessage
+    };
+  }
+
+  return {
+    status: 500,
+    needGmailSetup: false,
+    error: `Email delivery failed (${code}): ${rawMessage}`,
+    detail: rawMessage
+  };
 }
 
 // Multer storage for video/audio uploads and profile avatars
@@ -72,30 +156,6 @@ const upload = multer({
   storage,
   limits: { fileSize: 2 * 1024 * 1024 * 1024 } // Up to 2GB for 2-hour Cinema uploads
 });
-
-function getAppPassword() {
-  if (fs.existsSync(ENV_FILE)) {
-    const raw = fs.readFileSync(ENV_FILE, "utf8");
-    const match = raw.match(/^EMAIL_APP_PASSWORD=(.*)$/m);
-    if (match && match[1]) {
-      return match[1].replace(/\s+/g, "").trim();
-    }
-  }
-  return (process.env.EMAIL_APP_PASSWORD || "").replace(/\s+/g, "").trim();
-}
-
-function saveAppPasswordToEnv(newPass) {
-  const clean = newPass.replace(/\s+/g, "").trim();
-  const content = [
-    "PORT=3000",
-    `ADMIN_EMAIL=${PERMANENT_ADMIN_EMAIL}`,
-    `EMAIL_USER=${PERMANENT_ADMIN_EMAIL}`,
-    `EMAIL_APP_PASSWORD=${clean}`
-  ].join("\n") + "\n";
-  fs.writeFileSync(ENV_FILE, content, "utf8");
-  process.env.EMAIL_USER = PERMANENT_ADMIN_EMAIL;
-  process.env.EMAIL_APP_PASSWORD = clean;
-}
 
 function loadDb() {
   if (!fs.existsSync(DB_FILE)) {
@@ -187,76 +247,102 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+async function sendOtpEmail(appPass) {
+  const otp = crypto.randomInt(100000, 999999).toString();
+  const transporter = createGmailTransporter(appPass);
+
+  await transporter.verify();
+
+  await transporter.sendMail({
+    from: `"MONTUNE Security" <${PERMANENT_ADMIN_EMAIL}>`,
+    to: PERMANENT_ADMIN_EMAIL,
+    subject: "MONTUNE Backend Console — 6-Digit Login OTP",
+    text: `Your MONTUNE Backend Console OTP is ${otp}. Valid for 5 minutes.`,
+    html: `
+      <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:480px;margin:0 auto;padding:26px;border-radius:14px;background:#090b10;border:1px solid #43351b;color:#f5f2eb;">
+        <div style="font-size:11px;letter-spacing:2px;color:#d4af37;font-weight:700;">MONTUNE EXECUTIVE SECURITY</div>
+        <h2 style="margin:10px 0 12px;color:#ffffff;">Admin Login OTP</h2>
+        <p style="color:#b8b2a6;font-size:14px;">Enter this 6-digit code in your MONTUNE Backend Console:</p>
+        <div style="margin:18px 0;padding:16px;background:#141822;border:1px solid #d4af37;border-radius:10px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#ffe08a;">
+          ${otp}
+        </div>
+        <p style="color:#8c8578;font-size:12px;">Valid for 5 minutes. Delivered strictly to your Gmail inbox.</p>
+      </div>
+    `
+  });
+
+  emailOtpStore.set(PERMANENT_ADMIN_EMAIL, {
+    otp,
+    expiresAt: Date.now() + 5 * 60 * 1000,
+    attempts: 0
+  });
+
+  const db = loadDb();
+  addAudit(db, PERMANENT_ADMIN_EMAIL, "OTP_SENT_GMAIL", "6-digit OTP delivered to Gmail inbox");
+  saveDb(db);
+}
+
 app.get("/api/health", (req, res) => {
   const pass = getAppPassword();
   res.json({
     ok: true,
-    permanentAdmin: "dxxxxxxxxn@gmail.com",
-    gmailConnected: pass.length >= 16
+    permanentAdmin: PERMANENT_ADMIN_EMAIL,
+    gmailConnected: isValidAppPassword(pass)
   });
 });
 
-app.post("/api/admin/connect-gmail", (req, res) => {
-  const appPassword = (req.body.appPassword || "").replace(/\s+/g, "").trim();
-  if (appPassword.length < 16) {
-    return res.status(400).json({ error: "Please paste the 16-character Gmail App Password." });
+// Verify App Password with Gmail SMTP before saving & sending OTP
+app.post("/api/admin/connect-gmail", async (req, res) => {
+  const appPassword = normalizeAppPassword(req.body.appPassword || "");
+  if (!isValidAppPassword(appPassword)) {
+    return res.status(400).json({
+      needGmailSetup: true,
+      error: `Enter a valid 16-character Google App Password (received ${appPassword.length} characters after removing spaces).`
+    });
   }
-  saveAppPasswordToEnv(appPassword);
-  res.json({ success: true, gmailConnected: true });
+
+  try {
+    await sendOtpEmail(appPassword);
+    saveAppPasswordToEnv(appPassword);
+    return res.json({ success: true, gmailConnected: true, expiresInSeconds: 300 });
+  } catch (err) {
+    const info = classifyMailerError(err);
+    console.error("[Connect Gmail Error]", info.detail);
+    return res.status(info.status).json({
+      needGmailSetup: info.needGmailSetup,
+      error: info.error
+    });
+  }
 });
 
 app.post("/api/admin/send-email-otp", async (req, res) => {
   const email = (req.body.email || PERMANENT_ADMIN_EMAIL).trim().toLowerCase();
   if (email !== PERMANENT_ADMIN_EMAIL) {
-    return res.status(403).json({ error: "Restricted to dxxxxxxxxn@gmail.com" });
+    return res.status(403).json({ error: `Restricted to ${PERMANENT_ADMIN_EMAIL}` });
   }
 
-  const appPass = getAppPassword();
-  if (appPass.length < 16) {
+  const inlinePass = normalizeAppPassword(req.body.appPassword || "");
+  const appPass = isValidAppPassword(inlinePass) ? inlinePass : getAppPassword();
+
+  if (!isValidAppPassword(appPass)) {
     return res.status(400).json({
       needGmailSetup: true,
       error: "One-time Gmail connection required: paste your 16-character Gmail App Password below to activate OTP delivery."
     });
   }
 
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
-  emailOtpStore.set(email, { otp, expiresAt: Date.now() + 5 * 60 * 1000, attempts: 0 });
-
   try {
-    const transporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: PERMANENT_ADMIN_EMAIL,
-        pass: appPass
-      }
-    });
-
-    await transporter.sendMail({
-      from: `"MONTUNE Security" <${PERMANENT_ADMIN_EMAIL}>`,
-      to: PERMANENT_ADMIN_EMAIL,
-      subject: "MONTUNE Backend Console — 6-Digit Login OTP",
-      text: `Your MONTUNE Backend Console OTP is ${otp}. Valid for 5 minutes.`,
-      html: `
-        <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:480px;margin:0 auto;padding:26px;border-radius:14px;background:#090b10;border:1px solid #43351b;color:#f5f2eb;">
-          <div style="font-size:11px;letter-spacing:2px;color:#d4af37;font-weight:700;">MONTUNE EXECUTIVE SECURITY</div>
-          <h2 style="margin:10px 0 12px;color:#ffffff;">Admin Login OTP</h2>
-          <p style="color:#b8b2a6;font-size:14px;">Enter this 6-digit code in your MONTUNE Backend Console:</p>
-          <div style="margin:18px 0;padding:16px;background:#141822;border:1px solid #d4af37;border-radius:10px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#ffe08a;">
-            ${otp}
-          </div>
-          <p style="color:#8c8578;font-size:12px;">Valid for 5 minutes. Delivered strictly to your Gmail inbox.</p>
-        </div>
-      `
-    });
-
-    const db = loadDb();
-    addAudit(db, PERMANENT_ADMIN_EMAIL, "OTP_SENT_GMAIL", "6-digit OTP delivered to Gmail inbox");
-    saveDb(db);
-    res.json({ success: true, expiresInSeconds: 300 });
-  } catch {
-    res.status(500).json({
-      needGmailSetup: true,
-      error: "Gmail rejected the App Password. Re-enter a valid 16-character Google App Password below."
+    await sendOtpEmail(appPass);
+    if (isValidAppPassword(inlinePass)) {
+      saveAppPasswordToEnv(inlinePass);
+    }
+    return res.json({ success: true, expiresInSeconds: 300 });
+  } catch (err) {
+    const info = classifyMailerError(err);
+    console.error("[Send OTP Error]", info.detail);
+    return res.status(info.status).json({
+      needGmailSetup: info.needGmailSetup,
+      error: info.error
     });
   }
 });
@@ -381,7 +467,6 @@ app.post("/api/frontend/users/profile", upload.single("avatarFile"), (req, res) 
     user.avatarUrl = `/uploads/avatars/${req.file.filename}`;
   }
 
-  // Sync updated channel name across user's uploads
   db.media.forEach((m) => {
     if (m.uploaderEmail === email) {
       m.channelName = user.channelName;
@@ -400,7 +485,7 @@ app.get("/api/frontend/feed", (req, res) => {
   const suspendedEmails = new Set(db.users.filter((u) => u.suspended).map((u) => u.email));
   res.json({
     media: db.media.filter((m) => !suspendedEmails.has(m.uploaderEmail)),
-    creators: db.users.filter((u) => !u.suspended)
+    creators: db.users.filter((u) => !suspendedEmails.has(u.email))
   });
 });
 
@@ -630,7 +715,6 @@ app.get("/frontend", (req, res) => {
   res.status(404).send("Frontend index.html not found.");
 });
 
-const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`MONTUNE Backend Console : http://localhost:${PORT}/admin`);
   console.log(`MONTUNE VIP Lounge      : http://localhost:${PORT}/vip`);
