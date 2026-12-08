@@ -47,6 +47,7 @@ let appliedOfferVersion = 0;
 
 // Web Audio state for UI tap feedback
 let montuneAudioCtx = null;
+let googleIdentityInitialized = false;
 
 function esc(str) {
   return String(str ?? "")
@@ -344,8 +345,6 @@ async function handleGoogleCredentialResponse(response) {
     });
   }
 }
-
-let googleIdentityInitialized = false;
 
 function initGoogleSignInButtons() {
   const containers = Array.from(
@@ -740,9 +739,6 @@ window.removeMyUpload = async function (id) {
   await syncAllData();
 };
 
-// =========================================================
-// GLOBAL LIVE STREAMING & WEBRTC BROADCAST / VIEWER RELAY
-// =========================================================
 function renderLiveChat(messages) {
   const feed = document.getElementById("liveChatFeed");
   if (!feed) return;
@@ -1155,9 +1151,6 @@ function consumeDeepLinkFromUrl() {
   executeDeepLink(target);
 }
 
-// =========================================================
-// EVENT LISTENERS, AUTH GATE & WORKSPACE LOCK
-// =========================================================
 document.addEventListener(
   "pointerdown",
   (e) => {

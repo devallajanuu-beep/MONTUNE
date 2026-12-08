@@ -1,223 +1,118 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MONTUNE — Cinema, Pulse Shorts, Spatial Audio & VIP Creators</title>
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-  <div class="app-shell">
-    <div class="ambient-aura"></div>
+  <div class="montune-ambient-bg"></div>
 
-    <!-- Full-Screen Individual Account Gate (Blocks Unauthenticated Access & Cross-Account Switching) -->
-    <div id="credentialGateOverlay" class="auth-gate-screen">
-      <div class="auth-gate-card">
-        <div class="kicker-badge">PRIVATE CREATOR WORKSPACE</div>
-        <h2 id="gateHeading">Sign In to Your MONTUNE Account</h2>
-        <p class="muted">
-          Every user has an individual MONTUNE account and workspace. Enter your email and password to continue.
-        </p>
-
-        <div class="auth-mode-tabs" role="tablist">
-          <button type="button" id="gateTabLogin" class="auth-tab active">Login</button>
-          <button type="button" id="gateTabRegister" class="auth-tab">Create Account</button>
-        </div>
-
-        <form id="gateLoginForm" class="luxury-form" autocomplete="off">
-          <label>Email Address
-            <input
-              type="email"
-              id="gateLoginEmail"
-              name="montune_gate_email"
-              autocomplete="off"
-              placeholder="your-email@example.com"
-              required
-            />
-          </label>
-          <label>Password
-            <input
-              type="password"
-              id="gateLoginPassword"
-              name="montune_gate_password"
-              autocomplete="new-password"
-              placeholder="Enter your password"
-              required
-            />
-          </label>
-          <div id="gateLoginError" class="form-err"></div>
-          <button type="submit" class="btn-gold-pill wide-btn">Unlock My MONTUNE Page</button>
-        </form>
-
-        <form id="gateRegisterForm" class="luxury-form hidden" autocomplete="off">
-          <label>Full Name
-            <input type="text" id="gateRegName" autocomplete="off" placeholder="Your full name" required />
-          </label>
-          <label>Channel / Page Name
-            <input type="text" id="gateRegChannel" autocomplete="off" placeholder="Your individual channel name" required />
-          </label>
-          <label>Email Address
-            <input type="email" id="gateRegEmail" autocomplete="off" placeholder="your-email@example.com" required />
-          </label>
-          <label>Password (Min 6 characters)
-            <input type="password" id="gateRegPassword" autocomplete="new-password" minlength="6" placeholder="Create a password" required />
-          </label>
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="gateRegVip" />
-            <span>Enroll as a VIP Subscription Member</span>
-          </label>
-          <div id="gateRegError" class="form-err"></div>
-          <button type="submit" class="btn-gold-pill wide-btn">Create My Individual MONTUNE Page</button>
-        </form>
+  <header class="topbar">
+    <div class="brand-cluster" onclick="navigateView('discover')">
+      <div class="brand-emblem">M</div>
+      <div class="brand-titles">
+        <span class="brand-wordmark">MONTUNE</span>
+        <span class="brand-sub">Creator Network</span>
       </div>
     </div>
 
-    <!-- Left Navigation Rail -->
+    <div class="omni-search">
+      <span class="search-icon">⌕</span>
+      <input id="omniSearchInput" type="search" placeholder="Search films, Pulse Shorts, Sonic tracks, channels..." />
+    </div>
+
+    <div class="top-actions">
+      <button type="button" id="themeToggleBtn" class="btn-glass" title="Switch Dark / Bright Theme">☀ Bright</button>
+      <button type="button" id="topGoLiveBtn" class="btn-live-pill">● Go Live</button>
+      <button type="button" id="topPublishBtn" class="btn-gold-pill">+ Create / Upload</button>
+      <button type="button" id="accountTriggerBtn" class="account-chip">
+        <img id="headerAvatarImg" class="header-avatar-img hidden" alt="Profile" />
+        <span id="headerAvatarInitial" class="avatar-badge">M</span>
+        <span id="headerAccountLabel">Login</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="app-shell">
     <aside class="nav-rail">
-      <div class="rail-brand" title="MONTUNE">
-        <svg viewBox="0 0 40 40" class="brand-svg">
-          <defs>
-            <linearGradient id="mtGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#38bdf8" />
-              <stop offset="55%" stop-color="#818cf8" />
-              <stop offset="100%" stop-color="#f59e0b" />
-            </linearGradient>
-          </defs>
-          <rect x="3" y="3" width="34" height="34" rx="11" fill="#0d1326" stroke="url(#mtGrad)" stroke-width="2.2" />
-          <path d="M11 27V13l9 8 9-8v14" fill="none" stroke="url(#mtGrad)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </div>
-
-      <nav class="rail-nav">
-        <button type="button" class="rail-btn active" data-view="discover">
-          <span class="rail-glyph">◇</span>
-          <span>Discover</span>
-        </button>
-        <button type="button" class="rail-btn" data-view="pulse">
-          <span class="rail-glyph">⚡</span>
-          <span>Pulse</span>
-        </button>
-        <button type="button" class="rail-btn" data-view="live">
-          <span class="rail-glyph live-dot">●</span>
-          <span>Live</span>
-        </button>
-        <button type="button" class="rail-btn" data-view="sonic">
-          <span class="rail-glyph">♫</span>
-          <span>Sonic</span>
-        </button>
-        <button type="button" class="rail-btn" data-view="circle">
-          <span class="rail-glyph">◎</span>
-          <span>Circle</span>
-        </button>
-        <button type="button" class="rail-btn" data-view="vip">
-          <span class="rail-glyph">★</span>
-          <span>VIPs</span>
-        </button>
-        <button type="button" class="rail-btn" data-view="studio">
-          <span class="rail-glyph">⚙</span>
-          <span>Profile</span>
-        </button>
-      </nav>
-
-      <button type="button" id="railPublishBtn" class="rail-create-btn" title="Upload Video, Short, or Music">+</button>
+      <button type="button" class="rail-btn active" data-view="discover"><span class="rail-ico">◈</span><span>Discover</span></button>
+      <button type="button" class="rail-btn" data-view="pulse"><span class="rail-ico">⚡</span><span>Pulse</span></button>
+      <button type="button" class="rail-btn" data-view="live"><span class="rail-ico">📡</span><span>Live</span></button>
+      <button type="button" class="rail-btn" data-view="sonic"><span class="rail-ico">♫</span><span>Sonic</span></button>
+      <button type="button" class="rail-btn" data-view="circle"><span class="rail-ico">◎</span><span>Circle</span></button>
+      <button type="button" class="rail-btn" data-view="vip"><span class="rail-ico">★</span><span>VIP Lounge</span></button>
+      <button type="button" class="rail-btn" data-view="studio"><span class="rail-ico">▣</span><span>My Page</span></button>
+      <div class="rail-spacer"></div>
+      <button type="button" class="rail-btn" id="railPublishBtn"><span class="rail-ico">＋</span><span>Upload</span></button>
     </aside>
 
-    <!-- Main Stage -->
     <main class="main-stage">
-      <header class="floating-bar">
-        <div class="brand-lockup">
-          <span class="brand-wordmark">MONTUNE</span>
-          <span class="prime-chip">PRIME</span>
-        </div>
+      <div id="globalNotice" class="notice-banner hidden"></div>
 
-        <div class="search-capsule">
-          <span class="search-lens">⌕</span>
-          <input id="omniSearchInput" type="search" placeholder="Search cinema, Pulse shorts, Sonic tracks, or creators..." />
-        </div>
-
-        <div class="header-actions">
-          <button type="button" id="themeToggleBtn" class="btn-glass" title="Switch Bright or Dark Mode">☀ Bright</button>
-          <button type="button" id="topGoLiveBtn" class="btn-live-pill">● Go Live</button>
-          <button type="button" id="topPublishBtn" class="btn-gold-pill">+ Create / Upload</button>
-          <button type="button" class="rail-btn vip-nav-pill" data-view="vip">★ VIP Lounge</button>
-          <button type="button" id="accountTriggerBtn" class="account-pill">
-            <span id="headerAvatarInitial" class="avatar-badge">M</span>
-            <img id="headerAvatarImg" class="avatar-img hidden" alt="Profile" />
-            <span id="headerAccountLabel">Login</span>
-          </button>
-        </div>
-      </header>
-
-      <div id="globalNotice" class="global-notice hidden"></div>
-
-      <!-- DISCOVER VIEW -->
       <section id="view-discover" class="stage-view active">
-        <div class="hero-banner">
+        <div class="hero-stage">
           <div class="hero-copy">
-            <span class="kicker-badge">NEXT-GEN CREATOR STAGE</span>
-            <h1>Stream Cinema up to 2 Hours, Vertical Pulse & Lossless Sonic</h1>
-            <p>Built for independent creators and VIP patrons—zero clutter, instant creator ownership, and live backend governance.</p>
+            <span class="eyebrow">INDIVIDUAL CREATOR WORKSPACE</span>
+            <h1>Your MONTUNE Page, Cinema, Pulse & Sonic</h1>
+            <p>Sign in with your individual account, customize your profile photo and settings, and publish long-form videos (up to 2 hours), Pulse Shorts (< 90s), or Sonic tracks.</p>
             <div class="hero-cta-row">
-              <button type="button" id="heroGoLiveBtn" class="btn-live-pill">● Go Live Now</button>
-              <button type="button" id="heroUploadBtn" class="btn-gold-pill">+ Upload Video or Track</button>
-              <button type="button" id="heroPulseBtn" class="btn-glass">Enter Vertical Pulse ⚡</button>
-              <button type="button" id="heroSettingsBtn" class="btn-glass">⚙ Profile & Settings</button>
+              <button type="button" class="btn-gold-pill" id="heroUploadBtn">Upload Video / Short / Audio</button>
+              <button type="button" class="btn-live-pill" id="heroGoLiveBtn">● Go Live Now</button>
+              <button type="button" class="btn-glass" id="heroPulseBtn">Watch Pulse Shorts</button>
+              <button type="button" class="btn-glass" id="heroSettingsBtn">Profile & Settings</button>
             </div>
           </div>
-
-          <div class="filter-strip">
-            <button type="button" class="f-pill active" data-filter="all">All Releases</button>
-            <button type="button" class="f-pill" data-filter="video">Cinema (≥ 1:30)</button>
-            <button type="button" class="f-pill" data-filter="short">Pulse Shorts (< 1:30)</button>
-            <button type="button" class="f-pill" data-filter="music">Sonic Music</button>
-            <button type="button" class="f-pill" data-filter="liked">♥ My Liked Sonic & Videos</button>
+          <div class="hero-visual">
+            <div class="glass-stat"><span>Max Video Length</span><strong>2 Hours</strong></div>
+            <div class="glass-stat"><span>Pulse Shorts</span><strong>< 90 Sec</strong></div>
+            <div class="glass-stat"><span>Account Mode</span><strong>Individual</strong></div>
           </div>
         </div>
 
-        <div id="discoverGrid" class="media-mosaic"></div>
+        <div class="filter-strip">
+          <button type="button" class="f-pill active" data-filter="all">All Releases</button>
+          <button type="button" class="f-pill" data-filter="video">Videos</button>
+          <button type="button" class="f-pill" data-filter="short">Pulse Shorts</button>
+          <button type="button" class="f-pill" data-filter="music">Sonic Music</button>
+          <button type="button" class="f-pill" data-filter="liked">Liked</button>
+        </div>
+
+        <div id="discoverGrid" class="media-grid"></div>
       </section>
 
-      <!-- PULSE VIEW -->
       <section id="view-pulse" class="stage-view">
-        <div class="view-header-line">
-          <div>
-            <h2>Pulse Shorts</h2>
-            <p class="muted">Vertical snackable clips under 90 seconds.</p>
-          </div>
-          <div class="pulse-steppers">
-            <button type="button" id="pulsePrevBtn" class="btn-glass">↑ Previous</button>
-            <button type="button" id="pulseNextBtn" class="btn-glass">↓ Next</button>
+        <div class="view-head">
+          <h2>Pulse Shorts (< 90 Seconds)</h2>
+          <div class="pulse-nav">
+            <button type="button" class="btn-glass" id="pulsePrevBtn">↑ Previous</button>
+            <button type="button" class="btn-glass" id="pulseNextBtn">↓ Next</button>
           </div>
         </div>
-        <div id="pulseViewport" class="pulse-stage"></div>
+        <div id="pulseViewport" class="pulse-viewport"></div>
       </section>
 
-      <!-- LIVE STREAMING VIEW -->
       <section id="view-live" class="stage-view">
-        <div class="view-header-line">
-          <div>
-            <h2>Live Now</h2>
-            <p class="muted">Global real-time camera & screen broadcasts with live chat and reactions.</p>
-          </div>
-          <button type="button" id="liveViewStartBtn" class="btn-live-pill">● Start Live Stream</button>
+        <div class="view-head">
+          <h2>MONTUNE Live Broadcasts</h2>
+          <button type="button" class="btn-live-pill" id="liveViewStartBtn">● Start Live Stream</button>
         </div>
 
         <div id="liveStudioActiveBox" class="live-studio-box hidden">
-          <div class="live-video-col">
-            <div class="live-video-frame">
-              <video id="liveCameraVideo" autoplay playsinline muted></video>
-              <div class="live-hud-top">
-                <span class="live-badge-pill">● LIVE</span>
-                <span id="liveTimerBadge" class="live-timer-pill">00:00</span>
-                <span id="liveViewerCount" class="live-timer-pill">1 watching</span>
-              </div>
-              <div class="live-hud-bottom">
+          <div class="live-stage-grid">
+            <div class="live-video-panel">
+              <div class="live-video-header">
                 <div>
-                  <div id="liveActiveTitle" class="live-stream-title">Live Broadcast</div>
-                  <div id="liveActiveHost" class="muted">Host</div>
+                  <span class="live-badge-pill">● LIVE</span>
+                  <strong id="liveActiveTitle" style="margin-left:8px;">Live Stream</strong>
+                  <div id="liveActiveHost" class="muted" style="font-size:12px;margin-top:4px;"></div>
                 </div>
-                <div class="live-controls-row">
-                  <button type="button" id="liveShareLinkBtn" class="btn-glass">🔗 Copy Live Link</button>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span id="liveTimerBadge" class="live-timer-pill">00:00</span>
+                  <span id="liveViewerCount" class="pill-badge">1 watching</span>
+                  <button type="button" id="liveShareLinkBtn" class="btn-glass">🔗 Copy Link</button>
                   <button type="button" id="liveMuteBtn" class="btn-glass">🎙 Mute</button>
                   <button type="button" id="liveCamToggleBtn" class="btn-glass">📷 Camera Off</button>
                   <button type="button" id="liveScreenShareBtn" class="btn-glass">🖥 Share Screen</button>
@@ -225,267 +120,316 @@
                   <button type="button" id="liveEndBtn" class="btn-crimson">End Stream</button>
                 </div>
               </div>
+              <div class="live-camera-box">
+                <video id="liveCameraVideo" autoplay muted playsinline></video>
+              </div>
+            </div>
+
+            <div class="live-chat-panel">
+              <div class="live-chat-title">Live Stream Chat</div>
+              <div id="liveChatFeed" class="live-chat-feed"></div>
+              <form id="liveChatForm" class="live-chat-form">
+                <input id="liveChatInput" type="text" placeholder="Send a message to the stream..." required />
+                <button type="submit" class="btn-gold-pill">Send</button>
+              </form>
             </div>
           </div>
-
-          <div class="live-chat-col">
-            <div class="live-chat-header">Live Chat</div>
-            <div id="liveChatFeed" class="live-chat-feed"></div>
-            <form id="liveChatForm" class="live-chat-form">
-              <input type="text" id="liveChatInput" placeholder="Send a message to live chat..." required />
-              <button type="submit" class="btn-gold-pill">Send</button>
-            </form>
-          </div>
         </div>
 
-        <div id="liveStreamsGrid" class="media-mosaic"></div>
+        <div id="liveStreamsGrid" class="media-grid" style="margin-top:18px;"></div>
       </section>
 
-      <!-- SONIC VIEW -->
       <section id="view-sonic" class="stage-view">
-        <div class="view-header-line">
-          <div>
-            <h2>Sonic Studio & Liked Tracks</h2>
-            <p class="muted">Music tracks and your liked Sonic audio library.</p>
-          </div>
+        <div class="view-head">
+          <h2>Sonic Audio & Music</h2>
           <div style="display:flex;gap:8px;">
             <button type="button" id="sonicAllBtn" class="btn-gold-pill">All Sonic Tracks</button>
-            <button type="button" id="sonicLikedBtn" class="btn-glass">♥ Liked Sonic</button>
+            <button type="button" id="sonicLikedBtn" class="btn-glass">Liked Tracks</button>
           </div>
         </div>
-        <div id="sonicGrid" class="media-mosaic"></div>
+        <div id="sonicGrid" class="media-grid"></div>
       </section>
 
-      <!-- CIRCLE VIEW -->
       <section id="view-circle" class="stage-view">
-        <div class="view-header-line">
-          <div>
-            <h2>Your Circle</h2>
-            <p class="muted">Releases from creators you follow.</p>
-          </div>
-          <span id="circleCountPill" class="count-pill">0 Following</span>
+        <div class="view-head">
+          <h2>Your Following Circle</h2>
+          <span id="circleCountPill" class="pill-badge">0 Following</span>
         </div>
-        <div id="circleGrid" class="media-mosaic"></div>
+        <div id="circleGrid" class="media-grid"></div>
       </section>
 
-      <!-- VIP VIEW -->
       <section id="view-vip" class="stage-view">
-        <div class="vip-hero-card">
-          <span class="kicker-badge">VIP SUBSCRIPTION MEMBERS</span>
-          <h2>MONTUNE VIP Lounge</h2>
-          <p class="muted">VIP members synced with the Executive Backend Console.</p>
+        <div class="view-head">
+          <h2>VIP Subscription Members</h2>
+          <a href="/vip" target="_blank" rel="noopener noreferrer" class="btn-gold-pill">Open Full VIP Lounge ↗</a>
         </div>
         <div id="vipDirectoryGrid" class="vip-grid"></div>
       </section>
 
-      <!-- STUDIO / PROFILE VIEW -->
       <section id="view-studio" class="stage-view">
         <div id="studioDashboard" class="studio-card"></div>
       </section>
     </main>
   </div>
 
-  <!-- THEATER PLAYBACK MODAL -->
-  <div id="theaterModal" class="modal-overlay hidden">
-    <div class="modal-sheet theater-sheet">
-      <button type="button" class="modal-x" onclick="closeModal('theaterModal')">✕</button>
-      <div id="theaterScreen" class="theater-screen"></div>
-      <div class="theater-meta-bar">
-        <div>
-          <h2 id="theaterTitle"></h2>
-          <div class="theater-subline">
-            <strong id="theaterCreator"></strong>
-            <span id="theaterMeta"></span>
-          </div>
-        </div>
-        <div class="theater-btns">
-          <button type="button" id="theaterShareBtn" class="btn-glass">🔗 Copy Link</button>
-          <button type="button" id="theaterLikeBtn" class="btn-glass">♥ <span id="theaterLikes">0</span></button>
-          <button type="button" id="theaterFollowBtn" class="btn-gold-pill">+ Follow</button>
-          <button type="button" id="theaterRemoveBtn" class="btn-crimson hidden">Remove Upload</button>
-        </div>
-      </div>
-      <p id="theaterDesc" class="muted theater-desc"></p>
-    </div>
-  </div>
+  <!-- MANDATORY CREDENTIAL GATE OVERLAY -->
+  <div id="credentialGateOverlay" class="gate-overlay">
+    <div class="gate-card auth-gate-card">
+      <div class="eyebrow">PRIVATE CREATOR WORKSPACE</div>
+      <h2 id="gateHeading" style="margin:8px 0 6px;">Sign In to Your MONTUNE Account</h2>
+      <p class="muted" style="margin:0 0 16px;">Every user has an individual MONTUNE account and workspace. Enter your email and password or continue with Google.</p>
 
-  <!-- ACCOUNT MODAL (LOGIN & REGISTER) -->
-  <div id="accountModal" class="modal-overlay hidden">
-    <div class="modal-sheet auth-sheet">
-      <button type="button" class="modal-x" onclick="closeModal('accountModal')">✕</button>
-      <h2 id="accountModalTitle">Login to MONTUNE</h2>
-
-      <div class="auth-mode-tabs" role="tablist">
-        <button type="button" id="authTabLogin" class="auth-tab active">Login</button>
-        <button type="button" id="authTabRegister" class="auth-tab">Create Account</button>
+      <div class="auth-mode-tabs" style="margin-bottom:16px;">
+        <button type="button" id="gateTabLogin" class="auth-tab-btn active">Login</button>
+        <button type="button" id="gateTabRegister" class="auth-tab-btn">Create Account</button>
       </div>
 
-      <form id="loginForm" class="luxury-form" autocomplete="off">
+      <form id="gateLoginForm" class="modal-form">
         <label>Email Address
-          <input type="email" id="loginEmail" autocomplete="off" placeholder="your-email@example.com" required />
+          <input id="gateLoginEmail" type="email" placeholder="your-email@example.com" required />
         </label>
         <label>Password
-          <input type="password" id="loginPassword" autocomplete="new-password" placeholder="Enter your password" required />
+          <input id="gateLoginPassword" type="password" placeholder="Enter your password" required />
         </label>
-        <div id="loginError" class="form-err"></div>
-        <button type="submit" class="btn-gold-pill wide-btn">Login to MONTUNE</button>
+        <div id="gateLoginError" class="form-error"></div>
+        <button type="submit" class="btn-gold-pill full-w">Unlock My MONTUNE Page</button>
+        <div class="auth-divider"><span>or</span></div>
+        <div class="google-signin-slot" data-auth-mode="login" style="display:flex;justify-content:center;margin-top:8px;"></div>
       </form>
 
-      <form id="accountForm" class="luxury-form hidden" autocomplete="off">
+      <form id="gateRegisterForm" class="modal-form hidden">
         <label>Your Name
-          <input type="text" id="accName" autocomplete="off" placeholder="Enter your name" required />
+          <input id="gateRegName" type="text" placeholder="e.g., Siva Nandi" required />
         </label>
-        <label>Channel / Stage Name
-          <input type="text" id="accChannel" autocomplete="off" placeholder="Your channel name" required />
+        <label>Channel / Page Name
+          <input id="gateRegChannel" type="text" placeholder="e.g., Siva Cinema" required />
         </label>
         <label>Email Address
-          <input type="email" id="accEmail" autocomplete="off" placeholder="your-email@example.com" required />
+          <input id="gateRegEmail" type="email" placeholder="your-email@example.com" required />
         </label>
-        <label>Password (Min 6 characters)
-          <input type="password" id="accPassword" autocomplete="new-password" minlength="6" placeholder="Create a password" required />
+        <label>Create Password (min 6 characters)
+          <input id="gateRegPassword" type="password" minlength="6" placeholder="Create a password" required />
         </label>
-        <label class="vip-toggle-row">
-          <input type="checkbox" id="accVip" />
-          <span>Enroll as a VIP Subscription Member</span>
+        <label class="check-row">
+          <input id="gateRegVip" type="checkbox" />
+          <span>Join VIP Subscription Creators ★</span>
         </label>
-        <div id="accError" class="form-err"></div>
-        <button type="submit" class="btn-gold-pill wide-btn">Create Account & Enter MONTUNE</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- PROFILE PHOTO & ACCOUNT SETTINGS MODAL -->
-  <div id="profileSettingsModal" class="modal-overlay hidden">
-    <div class="modal-sheet auth-sheet">
-      <button type="button" class="modal-x" onclick="closeModal('profileSettingsModal')">✕</button>
-      <h2>Profile Photo & Account Settings</h2>
-      <p class="muted">Update your profile photo, channel bio, and playback preferences.</p>
-
-      <form id="profileSettingsForm" class="luxury-form">
-        <div class="avatar-upload-row">
-          <div class="profile-avatar-circle">
-            <img id="settingsAvatarPreview" class="hidden" alt="Avatar Preview" />
-            <span id="settingsAvatarFallback">M</span>
-          </div>
-          <div>
-            <label for="settingsAvatarInput" class="btn-glass">📷 Change Profile Photo</label>
-            <input type="file" id="settingsAvatarInput" accept="image/*" class="hidden" />
-            <div class="muted" style="font-size:12px;margin-top:4px;">JPG, PNG, or WEBP</div>
-          </div>
-        </div>
-
-        <label>Display Name
-          <input type="text" id="setDisplayName" required />
-        </label>
-        <label>Channel Name
-          <input type="text" id="setChannelName" required />
-        </label>
-        <label>Channel Bio
-          <textarea id="setBio" rows="2" placeholder="Tell viewers about your channel..."></textarea>
-        </label>
-
-        <div class="settings-switches">
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="setAutoplay" />
-            <span>Autoplay next media in theater</span>
-          </label>
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="setSpatialSonic" />
-            <span>Enable Spatial Audio enhancement for Sonic tracks</span>
-          </label>
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="setPrivateLikes" />
-            <span>Keep my liked tracks private on profile</span>
-          </label>
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="setVipStatus" />
-            <span>VIP Subscription Member badge</span>
-          </label>
-        </div>
-
-        <div id="settingsStatus" class="form-ok"></div>
-        <div class="modal-actions-row">
-          <button type="submit" class="btn-gold-pill">Save Settings</button>
-          <button type="button" id="logoutCreatorBtn" class="btn-crimson">Logout & Lock</button>
-        </div>
+        <div id="gateRegError" class="form-error"></div>
+        <button type="submit" class="btn-gold-pill full-w">Create Account & Enter MONTUNE</button>
+        <div class="auth-divider"><span>or</span></div>
+        <div class="google-signin-slot" data-auth-mode="register" style="display:flex;justify-content:center;margin-top:8px;"></div>
       </form>
     </div>
   </div>
 
   <!-- GO LIVE MODAL -->
   <div id="goLiveModal" class="modal-overlay hidden">
-    <div class="modal-sheet auth-sheet">
-      <button type="button" class="modal-x" onclick="closeModal('goLiveModal')">✕</button>
-      <h2>Start a Live Broadcast</h2>
-      <p class="muted">Broadcast your live camera, screen share, and microphone globally with live chat.</p>
-      <form id="goLiveForm" class="luxury-form">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Start a Live Broadcast</h3>
+        <button type="button" class="close-x" onclick="closeModal('goLiveModal')">✕</button>
+      </div>
+      <form id="goLiveForm" class="modal-form">
         <label>Stream Title
-          <input type="text" id="liveTitleInput" placeholder="e.g. Late Night Beats & Live Q&A" required />
+          <input id="liveTitleInput" type="text" placeholder="e.g., Late Night Cinema & Beats" required />
         </label>
         <label>Category
           <select id="liveCategoryInput">
-            <option value="Cinema & Talk">Cinema & Talk</option>
-            <option value="Sonic Live DJ">Sonic Live DJ</option>
-            <option value="Pulse Creator Hangout">Pulse Creator Hangout</option>
-            <option value="VIP Premiere">VIP Premiere</option>
+            <option value="Live Broadcast">Live Broadcast</option>
+            <option value="Cinema Premiere">Cinema Premiere</option>
+            <option value="Sonic DJ Session">Sonic DJ Session</option>
+            <option value="Creator Q&A">Creator Q&A</option>
           </select>
         </label>
-        <div class="settings-switches">
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="liveEnableCam" checked />
-            <span>Enable Camera Preview</span>
-          </label>
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="liveEnableScreen" />
-            <span>Start with Screen Share</span>
-          </label>
-          <label class="vip-toggle-row">
-            <input type="checkbox" id="liveEnableMic" checked />
-            <span>Enable Microphone</span>
-          </label>
-        </div>
-        <div id="goLiveError" class="form-err"></div>
-        <button type="submit" class="btn-live-pill wide-btn">● Go Live Now</button>
+        <label class="check-row">
+          <input id="liveEnableCam" type="checkbox" checked />
+          <span>Enable Camera Preview</span>
+        </label>
+        <label class="check-row">
+          <input id="liveEnableScreen" type="checkbox" />
+          <span>Share Screen / Window / Chrome Tab</span>
+        </label>
+        <label class="check-row">
+          <input id="liveEnableMic" type="checkbox" checked />
+          <span>Enable Microphone</span>
+        </label>
+        <div id="goLiveError" class="form-error"></div>
+        <button type="submit" class="btn-live-pill full-w">● Go Live Now</button>
       </form>
     </div>
   </div>
 
-  <!-- PUBLISH / UPLOAD MODAL -->
+  <!-- PUBLISH MODAL -->
   <div id="publishModal" class="modal-overlay hidden">
-    <div class="modal-sheet auth-sheet">
-      <button type="button" class="modal-x" onclick="closeModal('publishModal')">✕</button>
-      <h2>Publish Video, Pulse Short, or Music</h2>
-      <p class="muted">Uploads go directly to the MONTUNE backend and appear on Discover, Pulse, or Sonic.</p>
-      <form id="publishForm" class="luxury-form">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Upload to MONTUNE</h3>
+        <button type="button" class="close-x" onclick="closeModal('publishModal')">✕</button>
+      </div>
+      <form id="publishForm" class="modal-form">
         <label>Title
-          <input type="text" id="pubTitle" required placeholder="Release title" />
-        </label>
-        <label>Category
-          <select id="pubType">
-            <option value="video">Cinema Video (up to 2 hours)</option>
-            <option value="short">Pulse Short (< 90 seconds)</option>
-            <option value="music">Sonic Music Track</option>
-          </select>
-        </label>
-        <label>Duration (seconds, max 7200s = 2h)
-          <input type="number" id="pubDuration" min="1" max="7200" value="45" required />
+          <input id="pubTitle" type="text" placeholder="Enter title" required />
         </label>
         <label>Description
-          <textarea id="pubDesc" rows="2" placeholder="Optional notes..."></textarea>
+          <textarea id="pubDesc" rows="2" placeholder="Describe your release..."></textarea>
         </label>
-        <label class="file-drop-box">
-          <input type="file" id="pubFile" accept="video/*,audio/*" />
+        <div class="two-col">
+          <label>Format
+            <select id="pubType">
+              <option value="auto">Auto (<90s = Pulse Short)</option>
+              <option value="video">Video (up to 2h)</option>
+              <option value="short">Pulse Short (<90s)</option>
+              <option value="music">Sonic Music</option>
+            </select>
+          </label>
+          <label>Duration (seconds, max 7200)
+            <input id="pubDuration" type="number" min="1" max="7200" value="45" required />
+          </label>
+        </div>
+        <label class="file-drop">
+          <input id="pubFile" type="file" accept="video/*,audio/*" />
           <span id="pubFileLabel">Select Video or Audio File from Device</span>
         </label>
-        <div id="uploadProgressWrap" class="progress-track hidden">
+        <div id="uploadProgressWrap" class="progress-wrap hidden">
           <div id="uploadProgressFill" class="progress-fill"></div>
         </div>
-        <div id="pubError" class="form-err"></div>
-        <button type="submit" id="pubSubmitBtn" class="btn-gold-pill wide-btn">Publish to MONTUNE</button>
+        <div id="pubError" class="form-error"></div>
+        <button type="submit" id="pubSubmitBtn" class="btn-gold-pill full-w">Publish Now</button>
       </form>
     </div>
   </div>
 
-  <script src="./script.js"></script>
+  <!-- PROFILE & SETTINGS MODAL -->
+  <div id="profileSettingsModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Profile Photo & Account Settings</h3>
+        <button type="button" class="close-x" onclick="closeModal('profileSettingsModal')">✕</button>
+      </div>
+      <form id="profileSettingsForm" class="modal-form">
+        <div class="avatar-upload-row">
+          <div class="profile-avatar-circle">
+            <img id="settingsAvatarPreview" class="hidden" alt="Avatar Preview" />
+            <span id="settingsAvatarFallback">M</span>
+          </div>
+          <label class="btn-glass" style="cursor:pointer;">
+            Change Profile Photo
+            <input id="settingsAvatarInput" type="file" accept="image/*" class="hidden" />
+          </label>
+        </div>
+
+        <label>Your Name
+          <input id="setDisplayName" type="text" required />
+        </label>
+        <label>Channel / Page Name
+          <input id="setChannelName" type="text" required />
+        </label>
+        <label>Channel Bio
+          <textarea id="setBio" rows="2" placeholder="Tell viewers about your page..."></textarea>
+        </label>
+
+        <div class="settings-group-title">Playback & Experience</div>
+        <label class="check-row">
+          <input id="setAutoplay" type="checkbox" />
+          <span>Autoplay next media in theater</span>
+        </label>
+        <label class="check-row">
+          <input id="setSpatialSonic" type="checkbox" />
+          <span>Spatial Sonic audio boost & UI feedback</span>
+        </label>
+        <label class="check-row">
+          <input id="setPrivateLikes" type="checkbox" />
+          <span>Keep my liked tracks private</span>
+        </label>
+        <label class="check-row">
+          <input id="setVipStatus" type="checkbox" />
+          <span>VIP Subscription Creator Badge ★</span>
+        </label>
+
+        <div id="settingsStatus" class="muted" style="font-size:12px;"></div>
+        <div style="display:flex;gap:10px;margin-top:6px;">
+          <button type="submit" class="btn-gold-pill" style="flex:1;">Save Profile & Settings</button>
+          <button type="button" id="logoutCreatorBtn" class="btn-crimson">Sign Out</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ACCOUNT MODAL (LOGIN / CREATE ACCOUNT + GOOGLE) -->
+  <div id="accountModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="accountModalTitle">Login to MONTUNE</h3>
+        <button type="button" class="close-x" onclick="closeModal('accountModal')">✕</button>
+      </div>
+
+      <div class="auth-mode-tabs">
+        <button type="button" id="authTabLogin" class="auth-tab-btn active">Login</button>
+        <button type="button" id="authTabRegister" class="auth-tab-btn">Create Account</button>
+      </div>
+
+      <form id="loginForm" class="modal-form">
+        <label>Email Address
+          <input id="loginEmail" type="email" placeholder="your-email@example.com" required />
+        </label>
+        <label>Password
+          <input id="loginPassword" type="password" placeholder="Enter your password" required />
+        </label>
+        <div id="loginError" class="form-error"></div>
+        <button type="submit" class="btn-gold-pill full-w">Login to My Page</button>
+        <div class="auth-divider"><span>or</span></div>
+        <div class="google-signin-slot" data-auth-mode="modal-login" style="display:flex;justify-content:center;margin-top:8px;"></div>
+      </form>
+
+      <form id="accountForm" class="modal-form hidden">
+        <label>Your Name
+          <input id="accName" type="text" placeholder="e.g., Siva Nandi" required />
+        </label>
+        <label>Channel Name
+          <input id="accChannel" type="text" placeholder="e.g., Siva Cinema" required />
+        </label>
+        <label>Email Address
+          <input id="accEmail" type="email" placeholder="your-email@example.com" required />
+        </label>
+        <label>Create Password (min 6 characters)
+          <input id="accPassword" type="password" minlength="6" placeholder="Create a password" required />
+        </label>
+        <label class="check-row">
+          <input id="accVip" type="checkbox" />
+          <span>Join VIP Subscription Creators ★</span>
+        </label>
+        <div id="accError" class="form-error"></div>
+        <button type="submit" class="btn-gold-pill full-w">Create Account & Enter MONTUNE</button>
+        <div class="auth-divider"><span>or</span></div>
+        <div class="google-signin-slot" data-auth-mode="modal-register" style="display:flex;justify-content:center;margin-top:8px;"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- THEATER MODAL -->
+  <div id="theaterModal" class="modal-overlay hidden">
+    <div class="modal-card theater-card">
+      <div class="modal-head">
+        <h3 id="theaterTitle">Now Playing</h3>
+        <button type="button" class="close-x" onclick="closeModal('theaterModal')">✕</button>
+      </div>
+      <div id="theaterScreen" class="theater-screen"></div>
+      <div class="theater-meta-row">
+        <div>
+          <strong id="theaterCreator"></strong>
+          <span id="theaterMeta" class="muted"></span>
+        </div>
+        <div class="theater-btns">
+          <button type="button" id="theaterShareBtn" class="btn-glass">🔗 Copy Link</button>
+          <button type="button" id="theaterLikeBtn" class="btn-glass">♥ <span id="theaterLikes">0</span></button>
+          <button type="button" id="theaterFollowBtn" class="btn-gold-pill">Follow Creator</button>
+          <button type="button" id="theaterRemoveBtn" class="btn-crimson hidden">Remove Upload</button>
+        </div>
+      </div>
+      <p id="theaterDesc" class="muted" style="margin-top:10px;"></p>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
 </body>
 </html>
