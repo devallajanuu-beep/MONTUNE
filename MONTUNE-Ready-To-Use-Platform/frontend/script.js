@@ -3,8 +3,7 @@ const API_BASE = window.location.origin.startsWith("http")
   : "http://localhost:3000";
 
 const THEME_STORAGE_KEY = "montune_theme_mode";
-const TOKEN_STORAGE_KEY = "montune_user_token";
-const USER_STORAGE_KEY = "montune_creator_user";
+const SESSION_TOKEN_KEY = "montune_active_session_token";
 const FOLLOWING_STORAGE_KEY = "montune_circle_following";
 
 const RTC_CONFIG = {
@@ -14,6 +13,7 @@ const RTC_CONFIG = {
   ]
 };
 
+let currentSessionUser = null;
 let mediaList = [];
 let activeCreators = [];
 let vipDirectory = [];
@@ -85,7 +85,7 @@ function applyThemeMode(mode) {
 
 function getAuthToken() {
   try {
-    return localStorage.getItem(TOKEN_STORAGE_KEY) || "";
+    return sessionStorage.getItem(SESSION_TOKEN_KEY) || "";
   } catch {
     return "";
   }
@@ -93,8 +93,8 @@ function getAuthToken() {
 
 function setAuthToken(token) {
   try {
-    if (!token) localStorage.removeItem(TOKEN_STORAGE_KEY);
-    else localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    if (!token) sessionStorage.removeItem(SESSION_TOKEN_KEY);
+    else sessionStorage.setItem(SESSION_TOKEN_KEY, token);
   } catch (_) {}
 }
 
@@ -118,25 +118,33 @@ async function copyShareLink(url, label = "Link") {
   }
 }
 
-// Explicitly disabled to avoid pulling unrelated saved credentials automatically
-async function assistChromeEmailAutofill() {
-  const hint = document.getElementById("chromeAutofillBadge");
-  if (hint) hint.classList.add("hidden");
-}
-
 function getUser() {
-  try {
-    return JSON.parse(localStorage.getItem(USER_STORAGE_KEY) || "null");
-  } catch {
-    return null;
-  }
+  return currentSessionUser;
 }
 
 function setUser(user) {
-  try {
-    if (!user) localStorage.removeItem(USER_STORAGE_KEY);
-    else localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
-  } catch (_) {}
+  currentSessionUser = user || null;
+}
+
+function setWorkspaceLocked(locked) {
+  const gate = document.getElementById("credentialGateOverlay");
+  const mainStage = document.querySelector(".main-stage");
+  const navRail = document.querySelector(".nav-rail");
+  if (gate) gate.classList.toggle("hidden", !locked);
+  if (mainStage) mainStage.classList.toggle("locked-blur", locked);
+  if (navRail) navRail.classList.toggle("locked-blur", locked);
+}
+
+function clearPrivateWorkspaceState() {
+  mediaList = [];
+  activeCreators = [];
+  vipDirectory = [];
+  liveStreams = [];
+  activeTheaterMedia = null;
+  activeLiveStream = null;
+  stopHostWebRtc();
+  stopViewerWebRtc();
+  renderEverything();
 }
 
 function getFollowing() {
@@ -150,7 +158,7 @@ function getFollowing() {
 function toggleFollow(email) {
   const user = getUser();
   if (!user || !getAuthToken()) {
-    openAuthModal("login");
+    setWorkspaceLocked(true);
     return;
   }
   const list = getFollowing();
@@ -169,6 +177,17 @@ function closeModal(id) {
   document.getElementById(id)?.classList.add("hidden");
 }
 
+function switchGateTab(mode) {
+  const isLogin = mode !== "register";
+  document.getElementById("gateTabLogin")?.classList.toggle("active", isLogin);
+  document.getElementById("gateTabRegister")?.classList.toggle("active", !isLogin);
+  document.getElementById("gateLoginForm")?.classList.toggle("hidden", !isLogin);
+  document.getElementById("gateRegisterForm")?.classList.toggle("hidden", isLogin);
+  document.getElementById("gateHeading").textContent = isLogin
+    ? "Sign In to Your MONTUNE Account"
+    : "Create Your Individual MONTUNE Page";
+}
+
 function setAuthModalTab(mode) {
   const isLogin = mode !== "register";
   const titleEl = document.getElementById("accountModalTitle");
@@ -184,21 +203,10 @@ function setAuthModalTab(mode) {
   if (regForm) regForm.classList.toggle("hidden", isLogin);
 }
 
-function openAuthModal(mode = "login") {
-  setAuthModalTab(mode);
-  openModal("accountModal");
-  if (mode === "register") {
-    assistChromeEmailAutofill();
-    document.getElementById("accEmail")?.focus();
-  } else {
-    document.getElementById("loginEmail")?.focus();
-  }
-}
-
 function openProfileOrAuth() {
   const user = getUser();
   if (!user || !getAuthToken()) {
-    openAuthModal("login");
+    setWorkspaceLocked(true);
     return;
   }
   document.getElementById("setDisplayName").value = user.name || "";
@@ -226,13 +234,16 @@ function openProfileOrAuth() {
 }
 
 function openUploadFlow() {
-  if (!getUser() || !getAuthToken()) openAuthModal("login");
-  else openModal("publishModal");
+  if (!getUser() || !getAuthToken()) {
+    setWorkspaceLocked(true);
+    return;
+  }
+  openModal("publishModal");
 }
 
 function openGoLiveFlow() {
   if (!getUser() || !getAuthToken()) {
-    openAuthModal("login");
+    setWorkspaceLocked(true);
     return;
   }
   document.getElementById("goLiveError").textContent = "";
@@ -431,8 +442,8 @@ function renderStudio() {
   if (!user || !getAuthToken()) {
     box.innerHTML = `
       <h2 style="margin:0 0 8px;">Creator Profile &amp; Channel Settings</h2>
-      <p class="muted" style="margin-bottom:14px;">Login with your individual email and password to customize your profile photo, channel bio, Sonic likes, and playback settings.</p>
-      <button type="button" class="btn-gold-pill" onclick="openAuthModal('login')">Login Now</button>`;
+      <p class="muted" style="margin-bottom:14px;">Sign in with your individual account credentials to view and edit your MONTUNE page.</p>
+      <button type="button" class="btn-gold-pill" onclick="setWorkspaceLocked(true)">Sign In</button>`;
     return;
   }
   const mine = mediaList.filter((m) => m.uploaderEmail === user.email);
@@ -534,7 +545,7 @@ window.applaudMedia = async function (id) {
 window.removeMyUpload = async function (id) {
   const user = getUser();
   if (!user || !getAuthToken()) {
-    openAuthModal("login");
+    setWorkspaceLocked(true);
     return;
   }
   const res = await fetch(`${API_BASE}/api/media/${encodeURIComponent(id)}`, {
@@ -720,7 +731,7 @@ async function joinGlobalLiveAsViewer(streamId) {
     `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-join`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ viewerId: activeViewerId })
     }
   ).catch(() => null);
@@ -753,7 +764,7 @@ async function joinGlobalLiveAsViewer(streamId) {
     if (ev.candidate) {
       fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-candidate`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ viewerId: activeViewerId, candidate: ev.candidate })
       }).catch(() => {});
     }
@@ -771,7 +782,7 @@ async function joinGlobalLiveAsViewer(streamId) {
 
   await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-answer`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ viewerId: activeViewerId, answer: pc.localDescription })
   }).catch(() => {});
 
@@ -780,7 +791,8 @@ async function joinGlobalLiveAsViewer(streamId) {
     if (!activeLiveStream || activeLiveStream.id !== streamId) return;
     try {
       const res = await fetch(
-        `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-poll?viewerId=${encodeURIComponent(activeViewerId)}`
+        `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-poll?viewerId=${encodeURIComponent(activeViewerId)}`,
+        { headers: authHeaders() }
       );
       const data = await res.json();
       for (const c of data.candidates || []) {
@@ -809,8 +821,15 @@ function stopHostWebRtc() {
 }
 
 async function fetchLiveStreams() {
+  if (!getUser() || !getAuthToken()) return;
   try {
-    const res = await fetch(`${API_BASE}/api/frontend/live`);
+    const res = await fetch(`${API_BASE}/api/frontend/live`, {
+      headers: authHeaders()
+    });
+    if (res.status === 401) {
+      await lockAndLogout();
+      return;
+    }
     const data = await res.json();
     liveStreams = data.streams || [];
     renderLiveGrid();
@@ -922,15 +941,107 @@ function consumeDeepLinkFromUrl() {
   const target = liveId ? { kind: "live", id: liveId } : { kind: "media", id: mediaId };
   if (!getUser() || !getAuthToken()) {
     pendingDeepLink = target;
-    openAuthModal("login");
+    setWorkspaceLocked(true);
     return;
   }
   executeDeepLink(target);
 }
 
 // =========================================================
-// EVENT LISTENERS & AUTHENTICATION FLOWS
+// EVENT LISTENERS, AUTH GATE & WORKSPACE LOCK
 // =========================================================
+document.getElementById("gateTabLogin")?.addEventListener("click", () => switchGateTab("login"));
+document.getElementById("gateTabRegister")?.addEventListener("click", () => switchGateTab("register"));
+
+document.getElementById("gateLoginForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById("gateLoginError");
+  errEl.textContent = "";
+
+  const email = (document.getElementById("gateLoginEmail").value || "").trim().toLowerCase();
+  const password = document.getElementById("gateLoginPassword").value || "";
+
+  try {
+    const res = await fetch(`${API_BASE}/api/frontend/users/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.user || !data.token) {
+      errEl.textContent = data.error || "Invalid email or password.";
+      return;
+    }
+
+    setAuthToken(data.token);
+    setUser(data.user);
+    document.getElementById("gateLoginForm").reset();
+    updateAccountHeader();
+    setWorkspaceLocked(false);
+    await syncAllData();
+    await fetchLiveStreams();
+    if (pendingDeepLink) {
+      const next = pendingDeepLink;
+      pendingDeepLink = null;
+      executeDeepLink(next);
+    }
+  } catch (err) {
+    errEl.textContent = err?.message || "Unable to sign in right now.";
+  }
+});
+
+document.getElementById("gateRegisterForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById("gateRegError");
+  errEl.textContent = "";
+
+  try {
+    const res = await fetch(`${API_BASE}/api/frontend/users/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: document.getElementById("gateRegName").value.trim(),
+        channelName: document.getElementById("gateRegChannel").value.trim(),
+        email: document.getElementById("gateRegEmail").value.trim().toLowerCase(),
+        password: document.getElementById("gateRegPassword").value,
+        isVip: document.getElementById("gateRegVip").checked,
+        vipTier: "Gold VIP"
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.user || !data.token) {
+      errEl.textContent = data.error || "Could not create account.";
+      return;
+    }
+
+    setAuthToken(data.token);
+    setUser(data.user);
+    document.getElementById("gateRegisterForm").reset();
+    updateAccountHeader();
+    setWorkspaceLocked(false);
+    await syncAllData();
+    await fetchLiveStreams();
+  } catch (err) {
+    errEl.textContent = err?.message || "Unable to create account right now.";
+  }
+});
+
+async function lockAndLogout() {
+  await fetch(`${API_BASE}/api/frontend/users/logout`, {
+    method: "POST",
+    headers: authHeaders()
+  }).catch(() => {});
+  setAuthToken("");
+  setUser(null);
+  clearPrivateWorkspaceState();
+  updateAccountHeader();
+  closeModal("profileSettingsModal");
+  setWorkspaceLocked(true);
+  switchGateTab("login");
+}
+
+document.getElementById("logoutCreatorBtn")?.addEventListener("click", lockAndLogout);
+
 document.getElementById("pubFile").addEventListener("change", (e) => {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
@@ -980,12 +1091,9 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
     document.getElementById("loginForm").reset();
     updateAccountHeader();
     closeModal("accountModal");
+    setWorkspaceLocked(false);
     await syncAllData();
-    if (pendingDeepLink) {
-      const next = pendingDeepLink;
-      pendingDeepLink = null;
-      executeDeepLink(next);
-    }
+    await fetchLiveStreams();
   } catch (err) {
     errEl.textContent = err?.message || "Network error during login.";
   }
@@ -1002,7 +1110,7 @@ document.getElementById("accountForm").addEventListener("submit", async (e) => {
     body: JSON.stringify({
       name: document.getElementById("accName").value.trim(),
       channelName: document.getElementById("accChannel").value.trim(),
-      email: document.getElementById("accEmail").value.trim(),
+      email: document.getElementById("accEmail").value.trim().toLowerCase(),
       password: document.getElementById("accPassword").value,
       isVip: document.getElementById("accVip").checked,
       vipTier: "Gold VIP"
@@ -1018,12 +1126,9 @@ document.getElementById("accountForm").addEventListener("submit", async (e) => {
   document.getElementById("accountForm").reset();
   updateAccountHeader();
   closeModal("accountModal");
+  setWorkspaceLocked(false);
   await syncAllData();
-  if (pendingDeepLink) {
-    const next = pendingDeepLink;
-    pendingDeepLink = null;
-    executeDeepLink(next);
-  }
+  await fetchLiveStreams();
 });
 
 document.getElementById("settingsAvatarInput").addEventListener("change", (e) => {
@@ -1038,7 +1143,7 @@ document.getElementById("settingsAvatarInput").addEventListener("change", (e) =>
 document.getElementById("profileSettingsForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const user = getUser();
-  if (!user || !getAuthToken()) return openAuthModal("login");
+  if (!user || !getAuthToken()) return setWorkspaceLocked(true);
 
   const formData = new FormData();
   formData.append("name", document.getElementById("setDisplayName").value.trim());
@@ -1066,18 +1171,6 @@ document.getElementById("profileSettingsForm").addEventListener("submit", async 
   }
 });
 
-document.getElementById("logoutCreatorBtn").addEventListener("click", async () => {
-  await fetch(`${API_BASE}/api/frontend/users/logout`, {
-    method: "POST",
-    headers: authHeaders()
-  }).catch(() => {});
-  setAuthToken("");
-  setUser(null);
-  updateAccountHeader();
-  closeModal("profileSettingsModal");
-  renderEverything();
-});
-
 document.getElementById("publishForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const err = document.getElementById("pubError");
@@ -1085,7 +1178,7 @@ document.getElementById("publishForm").addEventListener("submit", (e) => {
   const user = getUser();
   if (!user || !getAuthToken()) {
     closeModal("publishModal");
-    openAuthModal("login");
+    setWorkspaceLocked(true);
     return;
   }
 
@@ -1150,7 +1243,7 @@ document.getElementById("publishForm").addEventListener("submit", (e) => {
 document.getElementById("goLiveForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const user = getUser();
-  if (!user || !getAuthToken()) return openAuthModal("login");
+  if (!user || !getAuthToken()) return setWorkspaceLocked(true);
 
   const err = document.getElementById("goLiveError");
   err.textContent = "";
@@ -1257,7 +1350,8 @@ document.getElementById("liveScreenShareBtn")?.addEventListener("click", async (
 document.getElementById("liveReactBtn")?.addEventListener("click", async () => {
   if (!activeLiveStream) return;
   const res = await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(activeLiveStream.id)}/react`, {
-    method: "POST"
+    method: "POST",
+    headers: authHeaders()
   }).catch(() => null);
   if (res && res.ok) {
     const data = await res.json();
@@ -1269,7 +1363,7 @@ document.getElementById("liveChatForm")?.addEventListener("submit", async (e) =>
   e.preventDefault();
   if (!activeLiveStream) return;
   if (!getUser() || !getAuthToken()) {
-    openAuthModal("login");
+    setWorkspaceLocked(true);
     return;
   }
   const input = document.getElementById("liveChatInput");
@@ -1330,9 +1424,12 @@ async function validateSessionOnLoad() {
   const tok = getAuthToken();
   if (!tok) {
     setUser(null);
+    clearPrivateWorkspaceState();
     updateAccountHeader();
-    return;
+    setWorkspaceLocked(true);
+    return false;
   }
+
   try {
     const res = await fetch(`${API_BASE}/api/frontend/users/me`, {
       headers: authHeaders()
@@ -1340,21 +1437,48 @@ async function validateSessionOnLoad() {
     if (!res.ok) {
       setAuthToken("");
       setUser(null);
-    } else {
-      const data = await res.json();
-      if (data.user) setUser(data.user);
+      clearPrivateWorkspaceState();
+      updateAccountHeader();
+      setWorkspaceLocked(true);
+      return false;
     }
-  } catch (_) {}
-  updateAccountHeader();
+    const data = await res.json();
+    if (!data.user) {
+      setAuthToken("");
+      setUser(null);
+      clearPrivateWorkspaceState();
+      updateAccountHeader();
+      setWorkspaceLocked(true);
+      return false;
+    }
+    setUser(data.user);
+    updateAccountHeader();
+    setWorkspaceLocked(false);
+    return true;
+  } catch {
+    setUser(null);
+    clearPrivateWorkspaceState();
+    updateAccountHeader();
+    setWorkspaceLocked(true);
+    return false;
+  }
 }
 
 async function syncAllData() {
   const notice = document.getElementById("globalNotice");
+  if (!getUser() || !getAuthToken()) {
+    clearPrivateWorkspaceState();
+    return;
+  }
   try {
     const [feedRes, vipRes] = await Promise.all([
-      fetch(`${API_BASE}/api/frontend/feed`),
-      fetch(`${API_BASE}/api/vip/members`)
+      fetch(`${API_BASE}/api/frontend/feed`, { headers: authHeaders() }),
+      fetch(`${API_BASE}/api/vip/members`, { headers: authHeaders() })
     ]);
+    if (feedRes.status === 401 || vipRes.status === 401) {
+      await lockAndLogout();
+      return;
+    }
     const feed = await feedRes.json();
     const vip = await vipRes.json();
 
@@ -1363,7 +1487,7 @@ async function syncAllData() {
     vipDirectory = vip.vipMembers || [];
 
     const user = getUser();
-    if (user && getAuthToken()) {
+    if (user && activeCreators.length) {
       const matchedCreator = activeCreators.find((c) => c.email === user.email);
       if (matchedCreator && matchedCreator.suspended) {
         notice.classList.remove("hidden");
@@ -1377,7 +1501,7 @@ async function syncAllData() {
     renderEverything();
   } catch {
     notice.classList.remove("hidden");
-    notice.textContent = "Start the backend server (node server.js) to sync live uploads and VIP members.";
+    notice.textContent = "Unable to reach MONTUNE server.";
   }
 }
 
@@ -1422,7 +1546,12 @@ document.getElementById("authTabLogin")?.addEventListener("click", () => setAuth
 document.getElementById("authTabRegister")?.addEventListener("click", () => setAuthModalTab("register"));
 document.getElementById("accountTriggerBtn").addEventListener("click", openProfileOrAuth);
 document.getElementById("topGoLiveBtn")?.addEventListener("click", openGoLiveFlow);
+document.getElementById("heroGoLiveBtn")?.addEventListener("click", openGoLiveFlow);
 document.getElementById("topPublishBtn").addEventListener("click", openUploadFlow);
+document.getElementById("heroUploadBtn")?.addEventListener("click", openUploadFlow);
+document.getElementById("heroPulseBtn")?.addEventListener("click", () => navigateView("pulse"));
+document.getElementById("heroSettingsBtn")?.addEventListener("click", openProfileOrAuth);
+document.getElementById("liveViewStartBtn")?.addEventListener("click", openGoLiveFlow);
 document.getElementById("railPublishBtn").addEventListener("click", openUploadFlow);
 document.getElementById("pulsePrevBtn").addEventListener("click", () => {
   pulseIdx -= 1;
@@ -1441,7 +1570,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") {
+  if (document.visibilityState === "visible" && getUser() && getAuthToken()) {
     syncAllData();
   }
 });
@@ -1453,9 +1582,14 @@ try {
 applyThemeMode(savedTheme);
 
 (async function bootApp() {
-  await validateSessionOnLoad();
+  const authenticated = await validateSessionOnLoad();
+  if (!authenticated) return;
   await syncAllData();
   await fetchLiveStreams();
   consumeDeepLinkFromUrl();
-  livePollTimer = setInterval(fetchLiveStreams, 4000);
+  livePollTimer = setInterval(async () => {
+    if (getUser() && getAuthToken()) {
+      await fetchLiveStreams();
+    }
+  }, 4000);
 })();
