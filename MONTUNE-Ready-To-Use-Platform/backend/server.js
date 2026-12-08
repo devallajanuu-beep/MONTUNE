@@ -7,7 +7,7 @@ const path = require("path");
 const fs = require("fs");
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 const ROOT_DIR = __dirname;
 const DATA_DIR = path.join(ROOT_DIR, "data");
@@ -289,7 +289,13 @@ const pendingGmailOtps = new Map();
 // ============================================================================
 // MIDDLEWARE & STATIC FILES
 // ============================================================================
-app.use(cors());
+app.set("trust proxy", 1);
+app.use(
+  cors({
+    origin: true,
+    credentials: true
+  })
+);
 app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(UPLOAD_DIR));
@@ -322,10 +328,12 @@ const upload = multer({
 // ============================================================================
 // HEALTH & PUBLIC CONFIG
 // ============================================================================
-app.get("/api/health", (_req, res) => {
+app.get("/api/health", (req, res) => {
+  const baseUrl = `${req.protocol}://${req.get("host")}`;
   res.json({
     ok: true,
     service: "MONTUNE Backend Server",
+    publicUrl: baseUrl,
     adminOtpEmail: ADMIN_GMAIL_EMAIL,
     gmailSmtpConfigured: Boolean(GMAIL_SMTP_USER && GMAIL_APP_PASSWORD),
     googleClientConfigured: Boolean(GOOGLE_CLIENT_ID),
@@ -865,7 +873,6 @@ app.post("/api/frontend/live/start", requireUserAuth, (req, res) => {
     });
   }
 
-  // Mark any earlier live streams by this host as ended so only current broadcasts stay active
   db.liveStreams.forEach((s) => {
     if (s.hostEmail === user.email && s.status === "live") {
       s.status = "ended";
@@ -920,21 +927,34 @@ app.post("/api/frontend/live/:id/signal/host-offer", requireUserAuth, (req, res)
   room.hostOffer = req.body.offer;
   room.offerVersion = (room.offerVersion || 0) + 1;
   room.hostCandidates = [];
-  room.viewers.clear();
+  for (const [, vEntry] of room.viewers.entries()) {
+    vEntry.answer = null;
+    vEntry.viewerCandidates = [];
+    vEntry.hostToViewerCandidates = [];
+  }
   res.json({ success: true, offerVersion: room.offerVersion });
 });
 
 app.post("/api/frontend/live/:id/signal/host-to-viewer-candidate", requireUserAuth, (req, res) => {
   const room = getOrCreateRoom(req.params.id);
-  const viewerId = String(req.body.viewerId || "");
-  if (req.body.candidate) {
-    if (viewerId) {
-      const vEntry = room.viewers.get(viewerId);
-      if (vEntry) {
-        vEntry.hostToViewerCandidates.push(req.body.candidate);
-      }
+  const viewerId = String(req.body.viewerId || "").trim();
+  const cand = req.body.candidate;
+  if (!cand) return res.json({ success: true });
+
+  const alreadyInRoom = room.hostCandidates.some(
+    (c) => JSON.stringify(c) === JSON.stringify(cand)
+  );
+  if (!alreadyInRoom) {
+    room.hostCandidates.push(cand);
+  }
+
+  if (viewerId && room.viewers.has(viewerId)) {
+    const vEntry = room.viewers.get(viewerId);
+    vEntry.hostToViewerCandidates.push(cand);
+  } else {
+    for (const [, vEntry] of room.viewers.entries()) {
+      vEntry.hostToViewerCandidates.push(cand);
     }
-    room.hostCandidates.push(req.body.candidate);
   }
   res.json({ success: true });
 });
@@ -1015,7 +1035,7 @@ app.get("/api/frontend/live/:id/signal/viewer-poll", requireUserAuth, (req, res)
   const vEntry = room.viewers.get(viewerId);
   const candidates = vEntry
     ? vEntry.hostToViewerCandidates.splice(0, vEntry.hostToViewerCandidates.length)
-    : [];
+    : [...room.hostCandidates];
   res.json({
     candidates,
     hostOffer: room.hostOffer,
@@ -1289,7 +1309,7 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: err?.message || "Internal server error." });
 });
 
-app.listen(PORT, () => {
-  console.log(`MONTUNE Backend Server running on http://localhost:${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`MONTUNE Backend Server listening on port ${PORT}`);
   console.log(`Permanent Gmail OTP Admin Target: ${ADMIN_GMAIL_EMAIL}`);
 });

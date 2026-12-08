@@ -942,6 +942,29 @@ async function syncTracksToHostPeers() {
   }
 }
 
+function waitForIceGathering(pc, timeoutMs = 800) {
+  return new Promise((resolve) => {
+    if (!pc || pc.iceGatheringState === "complete") {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(() => {
+      pc.removeEventListener("icegatheringstatechange", onStateChange);
+      resolve();
+    }, timeoutMs);
+
+    function onStateChange() {
+      if (pc.iceGatheringState === "complete") {
+        clearTimeout(timer);
+        pc.removeEventListener("icegatheringstatechange", onStateChange);
+        resolve();
+      }
+    }
+
+    pc.addEventListener("icegatheringstatechange", onStateChange);
+  });
+}
+
 async function publishHostWebRtcOffer(streamId) {
   hostMasterStream = getCurrentBroadcastStream();
 
@@ -949,15 +972,32 @@ async function publishHostWebRtcOffer(streamId) {
   hostPeerConnections.clear();
 
   const templatePc = new RTCPeerConnection(RTC_CONFIG);
+  const gatheredOfferCandidates = [];
+
   if (hostMasterStream && hostMasterStream.getTracks().length > 0) {
     hostMasterStream.getTracks().forEach((track) => templatePc.addTrack(track, hostMasterStream));
   } else {
-    templatePc.addTransceiver("video", { direction: "recvonly" });
-    templatePc.addTransceiver("audio", { direction: "recvonly" });
+    templatePc.addTransceiver("video", { direction: "sendrecv" });
+    templatePc.addTransceiver("audio", { direction: "sendrecv" });
   }
+
+  templatePc.onicecandidate = (ev) => {
+    if (ev.candidate) {
+      gatheredOfferCandidates.push(ev.candidate);
+      fetch(
+        `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/host-to-viewer-candidate`,
+        {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ candidate: ev.candidate })
+        }
+      ).catch(() => {});
+    }
+  };
 
   const offer = await templatePc.createOffer();
   await templatePc.setLocalDescription(offer);
+  await waitForIceGathering(templatePc, 800);
   storedHostOfferDesc = templatePc.localDescription;
   templatePc.close();
 
@@ -966,6 +1006,17 @@ async function publishHostWebRtcOffer(streamId) {
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ offer: storedHostOfferDesc })
   }).catch(() => {});
+
+  for (const cand of gatheredOfferCandidates) {
+    await fetch(
+      `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/host-to-viewer-candidate`,
+      {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ candidate: cand })
+      }
+    ).catch(() => {});
+  }
 
   clearInterval(hostSignalTimer);
   hostSignalTimer = setInterval(async () => {
@@ -1023,7 +1074,7 @@ async function publishHostWebRtcOffer(streamId) {
     } catch (err) {
       console.error("[Host Signaling Poll Error]", err);
     }
-  }, 1200);
+  }, 1000);
 }
 
 async function applyHostOfferToViewerPeer(streamId, offer, candidates) {
@@ -1052,7 +1103,9 @@ async function applyHostOfferToViewerPeer(streamId, offer, candidates) {
         }
       });
     } else if (ev.track) {
-      remoteStream.addTrack(ev.track);
+      if (!remoteStream.getTracks().some((existing) => existing.id === ev.track.id)) {
+        remoteStream.addTrack(ev.track);
+      }
     }
     if (videoEl) {
       videoEl.srcObject = remoteStream;
@@ -1127,7 +1180,7 @@ async function joinGlobalLiveAsViewer(streamId) {
   await tryJoinAndAttach();
 
   if (!viewerPeerConnection) {
-    viewerOfferRetryTimer = setInterval(tryJoinAndAttach, 1500);
+    viewerOfferRetryTimer = setInterval(tryJoinAndAttach, 1200);
   }
 
   clearInterval(viewerPollTimer);
@@ -1153,7 +1206,7 @@ async function joinGlobalLiveAsViewer(streamId) {
         }
       }
     } catch (_) {}
-  }, 1500);
+  }, 1200);
 }
 
 function stopViewerWebRtc() {
