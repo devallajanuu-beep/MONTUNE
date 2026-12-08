@@ -972,3 +972,100 @@ document.querySelector('.rail-btn[data-view="live"]')?.addEventListener("click",
 
 fetchLiveStreams();
 livePollTimer = setInterval(fetchLiveStreams, 4000);
+// =========================================================
+// LIVE SCREEN SHARE (getDisplayMedia)
+// =========================================================
+let screenShareStream = null;
+let isSharingScreen = false;
+
+async function startScreenCapture() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    throw new Error("Screen sharing is not supported in this browser.");
+  }
+
+  const displayStream = await navigator.mediaDevices.getDisplayMedia({
+    video: { frameRate: { ideal: 30, max: 60 } },
+    audio: true
+  });
+
+  const combined = new MediaStream();
+  displayStream.getVideoTracks().forEach((track) => combined.addTrack(track));
+
+  // Preserve mic track from existing localMediaStream if present, else use display audio
+  if (localMediaStream) {
+    localMediaStream.getAudioTracks().forEach((track) => {
+      if (track.readyState === "live") combined.addTrack(track);
+    });
+  }
+  displayStream.getAudioTracks().forEach((track) => combined.addTrack(track));
+
+  const primaryVideoTrack = displayStream.getVideoTracks()[0];
+  if (primaryVideoTrack) {
+    primaryVideoTrack.addEventListener("ended", () => {
+      stopScreenCapture();
+    });
+  }
+
+  screenShareStream = displayStream;
+  isSharingScreen = true;
+  document.getElementById("liveCameraVideo").srcObject = combined;
+  const btn = document.getElementById("liveScreenShareBtn");
+  if (btn) btn.textContent = "🛑 Stop Screen Share";
+  return combined;
+}
+
+function stopScreenCapture() {
+  if (screenShareStream) {
+    screenShareStream.getTracks().forEach((t) => t.stop());
+    screenShareStream = null;
+  }
+  isSharingScreen = false;
+
+  const videoEl = document.getElementById("liveCameraVideo");
+  if (videoEl) {
+    videoEl.srcObject = localMediaStream || null;
+  }
+  const btn = document.getElementById("liveScreenShareBtn");
+  if (btn) btn.textContent = "🖥 Share Screen";
+}
+
+document.getElementById("liveScreenShareBtn")?.addEventListener("click", async () => {
+  try {
+    if (!isSharingScreen) {
+      await startScreenCapture();
+    } else {
+      stopScreenCapture();
+    }
+  } catch (err) {
+    alert(err?.message || "Unable to share screen.");
+  }
+});
+
+// When starting from Go Live modal with "Share Screen Instead of Camera" checked
+const liveGoFormEl = document.getElementById("goLiveForm");
+if (liveGoFormEl) {
+  liveGoFormEl.addEventListener(
+    "submit",
+    async (e) => {
+      const shareChecked = document.getElementById("liveEnableScreen")?.checked;
+      if (!shareChecked) return;
+      // Let the existing handler create the stream, then attach display capture
+      setTimeout(async () => {
+        if (activeLiveStream) {
+          try {
+            await startScreenCapture();
+          } catch (_) {}
+        }
+      }, 350);
+    },
+    true
+  );
+}
+
+// Clean up screen capture when stream ends
+const liveEndButtonEl = document.getElementById("liveEndBtn");
+if (liveEndButtonEl) {
+  liveEndButtonEl.addEventListener("click", () => {
+    stopScreenCapture();
+  });
+}
