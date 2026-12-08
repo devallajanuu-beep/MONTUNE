@@ -881,4 +881,73 @@ body {
   gap: 10px;
   justify-content: space-between;
   margin-top: 6px;
+}/* =========================================================
+   WEBSITE ENTRY ANIMATION & TAP FEEDBACK
+   ========================================================= */
+@keyframes montuneStageEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.99);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes montuneRailEnter {
+  0% {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes montuneGateEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.main-stage {
+  animation: montuneStageEnter 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nav-rail {
+  animation: montuneRailEnter 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#credentialGateOverlay:not(.hidden) .gate-card,
+#credentialGateOverlay:not(.hidden) > div {
+  animation: montuneGateEnter 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+button:active,
+.rail-btn:active,
+.f-pill:active,
+.btn-glass:active,
+.btn-gold-pill:active,
+.btn-live-pill:active,
+.btn-crimson:active {
+  transform: scale(0.96);
+  transition: transform 0.08s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main-stage,
+  .nav-rail,
+  #credentialGateOverlay:not(.hidden) .gate-card,
+  #credentialGateOverlay:not(.hidden) > div {
+    animation: none !important;
+  }
 }

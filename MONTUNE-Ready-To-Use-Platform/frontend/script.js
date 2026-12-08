@@ -34,12 +34,16 @@ let pendingDeepLink = null;
 
 // WebRTC state for host and global viewers
 let hostMasterStream = null;
+let storedHostOfferDesc = null;
 let hostPeerConnections = new Map();
 let hostSignalTimer = null;
 let viewerPeerConnection = null;
 let viewerPollTimer = null;
 let activeViewerId = null;
 let appliedOfferVersion = 0;
+
+// Web Audio state for UI tap feedback
+let montuneAudioCtx = null;
 
 function esc(str) {
   return String(str ?? "")
@@ -82,6 +86,71 @@ function applyThemeMode(mode) {
   if (btn) {
     btn.textContent = cleanMode === "bright" ? "🌙 Dark" : "☀ Bright";
   }
+}
+
+function getMontuneAudioContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!montuneAudioCtx) {
+    montuneAudioCtx = new AudioCtx();
+  }
+  if (montuneAudioCtx.state === "suspended") {
+    montuneAudioCtx.resume().catch(() => {});
+  }
+  return montuneAudioCtx;
+}
+
+function playTapSound(variant = "tap") {
+  const user = getUser();
+  if (user && user.settings && user.settings.spatialSonic === false) return;
+
+  try {
+    const ctx = getMontuneAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    if (variant === "live") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(780, now + 0.08);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.06, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.095);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
+      return;
+    }
+
+    if (variant === "nav") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.exponentialRampToValueAtTime(440, now + 0.045);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.045, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.055);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.06);
+      return;
+    }
+
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(740, now);
+    osc.frequency.exponentialRampToValueAtTime(290, now + 0.032);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.05, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.038);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.042);
+  } catch (_) {}
 }
 
 function getAuthToken() {
@@ -143,6 +212,7 @@ function clearPrivateWorkspaceState() {
   liveStreams = [];
   activeTheaterMedia = null;
   activeLiveStream = null;
+  storedHostOfferDesc = null;
   stopHostWebRtc();
   stopViewerWebRtc();
   renderEverything();
@@ -653,31 +723,27 @@ async function syncTracksToHostPeers() {
 
 async function publishHostWebRtcOffer(streamId) {
   hostMasterStream = getCurrentBroadcastStream();
-  if (!hostMasterStream || hostMasterStream.getTracks().length === 0) return;
+  if (!hostMasterStream || hostMasterStream.getTracks().length === 0) {
+    console.warn("[MONTUNE Live] No active camera or screen track to broadcast.");
+    return;
+  }
 
-  const pc = new RTCPeerConnection(RTC_CONFIG);
-  hostMasterStream.getTracks().forEach((track) => pc.addTrack(track, hostMasterStream));
+  hostPeerConnections.forEach((pc) => pc.close());
+  hostPeerConnections.clear();
 
-  pc.onicecandidate = (ev) => {
-    if (ev.candidate) {
-      fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/host-candidate`, {
-        method: "POST",
-        headers: authHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ candidate: ev.candidate })
-      }).catch(() => {});
-    }
-  };
+  const templatePc = new RTCPeerConnection(RTC_CONFIG);
+  hostMasterStream.getTracks().forEach((track) => templatePc.addTrack(track, hostMasterStream));
 
-  const offer = await pc.createOffer();
-  await pc.setLocalDescription(offer);
+  const offer = await templatePc.createOffer();
+  await templatePc.setLocalDescription(offer);
+  storedHostOfferDesc = templatePc.localDescription;
+  templatePc.close();
 
   await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/host-offer`, {
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ offer: pc.localDescription })
+    body: JSON.stringify({ offer: storedHostOfferDesc })
   }).catch(() => {});
-
-  pc.close();
 
   clearInterval(hostSignalTimer);
   hostSignalTimer = setInterval(async () => {
@@ -688,14 +754,17 @@ async function publishHostWebRtcOffer(streamId) {
         { headers: authHeaders() }
       );
       const data = await res.json();
+
       for (const vw of data.viewers || []) {
         let vPc = hostPeerConnections.get(vw.viewerId);
-        if (!vPc) {
+
+        if (!vPc && vw.answer && storedHostOfferDesc) {
           vPc = new RTCPeerConnection(RTC_CONFIG);
           const mediaSrc = getCurrentBroadcastStream();
           if (mediaSrc) {
             mediaSrc.getTracks().forEach((tr) => vPc.addTrack(tr, mediaSrc));
           }
+
           vPc.onicecandidate = (ev) => {
             if (ev.candidate) {
               fetch(
@@ -708,23 +777,24 @@ async function publishHostWebRtcOffer(streamId) {
               ).catch(() => {});
             }
           };
+
+          await vPc.setLocalDescription(new RTCSessionDescription(storedHostOfferDesc));
+          await vPc.setRemoteDescription(new RTCSessionDescription(vw.answer));
           hostPeerConnections.set(vw.viewerId, vPc);
         }
 
-        if (vw.answer) {
-          const freshOffer = await vPc.createOffer();
-          await vPc.setLocalDescription(freshOffer);
-          await vPc.setRemoteDescription(new RTCSessionDescription(vw.answer));
-        }
-
-        for (const cand of vw.viewerCandidates || []) {
-          try {
-            await vPc.addIceCandidate(new RTCIceCandidate(cand));
-          } catch (_) {}
+        if (vPc) {
+          for (const cand of vw.viewerCandidates || []) {
+            try {
+              await vPc.addIceCandidate(new RTCIceCandidate(cand));
+            } catch (_) {}
+          }
         }
       }
-    } catch (_) {}
-  }, 1500);
+    } catch (err) {
+      console.error("[Host Signaling Poll Error]", err);
+    }
+  }, 1200);
 }
 
 async function applyHostOfferToViewerPeer(streamId, offer, candidates) {
@@ -740,7 +810,6 @@ async function applyHostOfferToViewerPeer(streamId, offer, candidates) {
     videoEl.srcObject = remoteStream;
     videoEl.muted = true;
     videoEl.playsInline = true;
-    videoEl.play().catch(() => {});
   }
 
   pc.ontrack = (ev) => {
@@ -981,6 +1050,24 @@ function consumeDeepLinkFromUrl() {
 // =========================================================
 // EVENT LISTENERS, AUTH GATE & WORKSPACE LOCK
 // =========================================================
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    const target = e.target.closest(
+      "button, .rail-btn, .f-pill, .btn-glass, .btn-gold-pill, .btn-live-pill"
+    );
+    if (!target) return;
+    if (target.id?.toLowerCase().includes("live") || target.classList.contains("btn-live-pill")) {
+      playTapSound("live");
+    } else if (target.classList.contains("rail-btn") || target.classList.contains("f-pill")) {
+      playTapSound("nav");
+    } else {
+      playTapSound("tap");
+    }
+  },
+  { passive: true }
+);
+
 document.getElementById("gateTabLogin")?.addEventListener("click", () => switchGateTab("login"));
 document.getElementById("gateTabRegister")?.addEventListener("click", () => switchGateTab("register"));
 
@@ -1419,6 +1506,7 @@ document.getElementById("liveChatForm")?.addEventListener("submit", async (e) =>
 document.getElementById("liveEndBtn")?.addEventListener("click", async () => {
   stopHostWebRtc();
   stopViewerWebRtc();
+  storedHostOfferDesc = null;
   if (screenShareStream) {
     screenShareStream.getTracks().forEach((t) => t.stop());
     screenShareStream = null;
