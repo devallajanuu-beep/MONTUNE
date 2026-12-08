@@ -8,11 +8,16 @@ const FOLLOWING_STORAGE_KEY = "montune_circle_following";
 
 const GOOGLE_CLIENT_ID = "293321300359-7d81eb7h9tig6hemqsonms3t0l9mvo5t.apps.googleusercontent.com";
 
+// Add TURN servers here when deploying across strict NATs/firewalls/mobile networks
+const TURN_SERVERS = [];
+
 const RTC_CONFIG = {
   iceServers: [
     { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" }
-  ]
+    { urls: "stun:stun1.l.google.com:19302" },
+    ...TURN_SERVERS
+  ],
+  iceCandidatePoolSize: 4
 };
 
 let currentSessionUser = null;
@@ -993,6 +998,13 @@ async function publishHostWebRtcOffer(streamId) {
             }
           };
 
+          vPc.onconnectionstatechange = () => {
+            if (vPc.connectionState === "failed" || vPc.connectionState === "closed") {
+              vPc.close();
+              hostPeerConnections.delete(vw.viewerId);
+            }
+          };
+
           await vPc.setLocalDescription(new RTCSessionDescription(storedHostOfferDesc));
           await vPc.setRemoteDescription(new RTCSessionDescription(vw.answer));
           hostPeerConnections.set(vw.viewerId, vPc);
@@ -1050,6 +1062,16 @@ async function applyHostOfferToViewerPeer(streamId, offer, candidates) {
         headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ viewerId: activeViewerId, candidate: ev.candidate })
       }).catch(() => {});
+    }
+  };
+
+  pc.oniceconnectionstatechange = () => {
+    if (pc.iceConnectionState === "failed") {
+      setTimeout(() => {
+        if (activeLiveStream && activeLiveStream.id === streamId) {
+          joinGlobalLiveAsViewer(streamId);
+        }
+      }, 1500);
     }
   };
 
@@ -1265,6 +1287,16 @@ function consumeDeepLinkFromUrl() {
 document.addEventListener(
   "pointerdown",
   (e) => {
+    const videoEl = document.getElementById("liveCameraVideo");
+    if (videoEl && videoEl.srcObject && videoEl.muted && activeLiveStream) {
+      const user = getUser();
+      const isHost = Boolean(user && user.email === activeLiveStream.hostEmail);
+      if (!isHost) {
+        videoEl.muted = false;
+        videoEl.play().catch(() => {});
+      }
+    }
+
     const target = e.target.closest(
       "button, .rail-btn, .f-pill, .btn-glass, .btn-gold-pill, .btn-live-pill, .keep-google-btn"
     );
@@ -1506,20 +1538,22 @@ document.getElementById("liveShareLinkBtn")?.addEventListener("click", () => {
   copyShareLink(buildShareUrl({ live: activeLiveStream.id }), "Live stream link");
 });
 
-document.getElementById("liveMuteBtn")?.addEventListener("click", () => {
+document.getElementById("liveMuteBtn")?.addEventListener("click", async () => {
   if (!localMediaStream) return;
   const track = localMediaStream.getAudioTracks()[0];
   if (!track) return;
   track.enabled = !track.enabled;
   document.getElementById("liveMuteBtn").textContent = track.enabled ? "🎙 Mute" : "🔇 Unmute";
+  await syncTracksToHostPeers();
 });
 
-document.getElementById("liveCamToggleBtn")?.addEventListener("click", () => {
+document.getElementById("liveCamToggleBtn")?.addEventListener("click", async () => {
   if (!localMediaStream) return;
   const track = localMediaStream.getVideoTracks()[0];
   if (!track) return;
   track.enabled = !track.enabled;
   document.getElementById("liveCamToggleBtn").textContent = track.enabled ? "📷 Camera Off" : "📷 Camera On";
+  await syncTracksToHostPeers();
 });
 
 document.getElementById("liveScreenShareBtn")?.addEventListener("click", async () => {

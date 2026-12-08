@@ -273,10 +273,13 @@ function getOrCreateRoom(streamId) {
       hostOffer: null,
       offerVersion: 0,
       hostCandidates: [],
+      lastHostHeartbeat: Date.now(),
       viewers: new Map()
     });
   }
-  return liveWebRtcRooms.get(streamId);
+  const room = liveWebRtcRooms.get(streamId);
+  room.lastHostHeartbeat = Date.now();
+  return room;
 }
 
 const pendingGmailOtps = new Map();
@@ -882,6 +885,7 @@ app.post("/api/frontend/live/start", requireUserAuth, (req, res) => {
     hostOffer: null,
     offerVersion: 0,
     hostCandidates: [],
+    lastHostHeartbeat: Date.now(),
     viewers: new Map()
   });
 
