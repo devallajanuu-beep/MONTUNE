@@ -255,6 +255,29 @@ function getValidUserSession(req) {
   return { ...session, token };
 }
 
+function requireUserSession(req, res, next) {
+  const session = getValidUserSession(req);
+  if (!session) {
+    return res.status(401).json({
+      error: "Authentication required. Please sign in with your individual account credentials."
+    });
+  }
+  const db = loadDb();
+  const user = db.users.find((u) => u.email === session.email);
+  if (!user) {
+    userSessions.delete(session.token);
+    return res.status(401).json({ error: "Account session invalid." });
+  }
+  if (user.suspended) {
+    return res.status(403).json({
+      error: `Account "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
+    });
+  }
+  req.userSession = session;
+  req.currentUser = user;
+  next();
+}
+
 function getValidAdminSession(req) {
   const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
   const session = adminSessions.get(token);
@@ -561,24 +584,14 @@ app.post("/api/frontend/users/logout", (req, res) => {
   res.json({ success: true });
 });
 
-app.get("/api/frontend/users/me", (req, res) => {
-  const session = getValidUserSession(req);
-  if (!session) return res.status(401).json({ error: "Not logged in." });
-  const db = loadDb();
-  const user = db.users.find((u) => u.email === session.email);
-  if (!user) return res.status(404).json({ error: "Account not found." });
-  return res.json({ success: true, user: sanitizeUser(user) });
+app.get("/api/frontend/users/me", requireUserSession, (req, res) => {
+  return res.json({ success: true, user: sanitizeUser(req.currentUser) });
 });
 
 // Update Creator Profile Photo, Channel Details & Settings (Requires Individual Session Token)
-app.post("/api/frontend/users/profile", upload.single("avatarFile"), (req, res) => {
-  const session = getValidUserSession(req);
-  if (!session) {
-    return res.status(401).json({ error: "Please login with your account credentials to update your profile." });
-  }
-
+app.post("/api/frontend/users/profile", requireUserSession, upload.single("avatarFile"), (req, res) => {
   const db = loadDb();
-  const user = db.users.find((u) => u.email === session.email);
+  const user = db.users.find((u) => u.email === req.currentUser.email);
   if (!user) return res.status(404).json({ error: "Creator account not found." });
 
   if (req.body.name) user.name = req.body.name.trim();
@@ -613,23 +626,19 @@ app.post("/api/frontend/users/profile", upload.single("avatarFile"), (req, res) 
   res.json({ success: true, user: sanitizeUser(user) });
 });
 
-// Frontend Feed (Excludes sensitive password hashes)
-app.get("/api/frontend/feed", (req, res) => {
+// Individual User Workspace Feed (Requires Authenticated Session)
+app.get("/api/frontend/feed", requireUserSession, (req, res) => {
   const db = loadDb();
   const suspendedEmails = new Set(db.users.filter((u) => u.suspended).map((u) => u.email));
   res.json({
+    account: sanitizeUser(req.currentUser),
     media: db.media.filter((m) => !suspendedEmails.has(m.uploaderEmail)),
     creators: db.users.filter((u) => !suspendedEmails.has(u.email)).map(sanitizeUser)
   });
 });
 
 // Frontend Media Publish (Requires Individual Session Token)
-app.post("/api/frontend/media", upload.single("mediaFile"), (req, res) => {
-  const session = getValidUserSession(req);
-  if (!session) {
-    return res.status(401).json({ error: "Login required to publish videos, shorts, or Sonic tracks." });
-  }
-
+app.post("/api/frontend/media", requireUserSession, upload.single("mediaFile"), (req, res) => {
   const title = (req.body.title || "").trim();
   const description = (req.body.description || "").trim();
   const durationSeconds = Number(req.body.durationSeconds || 0);
@@ -648,13 +657,8 @@ app.post("/api/frontend/media", upload.single("mediaFile"), (req, res) => {
   }
 
   const db = loadDb();
-  const uploader = db.users.find((u) => u.email === session.email);
+  const uploader = db.users.find((u) => u.email === req.currentUser.email);
   if (!uploader) return res.status(404).json({ error: "Creator account not found." });
-  if (uploader.suspended) {
-    return res.status(403).json({
-      error: `Upload blocked: "${uploader.channelName}" is suspended (${uploader.suspendedReason || "Admin Strike"}).`
-    });
-  }
 
   let type = "video";
   if (requestedType === "music" || mimeType.startsWith("audio/")) type = "music";
@@ -684,30 +688,25 @@ app.post("/api/frontend/media", upload.single("mediaFile"), (req, res) => {
 });
 
 // Toggle Like & Sync with Logged-In Creator's Liked Library
-app.post("/api/frontend/media/:id/like", (req, res) => {
+app.post("/api/frontend/media/:id/like", requireUserSession, (req, res) => {
   const db = loadDb();
   const item = db.media.find((m) => m.id === req.params.id);
   if (!item) return res.status(404).json({ error: "Media not found." });
 
-  const session = getValidUserSession(req);
+  const user = db.users.find((u) => u.email === req.currentUser.email);
   let likedMediaIds = null;
 
-  if (session) {
-    const user = db.users.find((u) => u.email === session.email);
-    if (user) {
-      user.likedMediaIds = user.likedMediaIds || [];
-      const idx = user.likedMediaIds.indexOf(item.id);
-      if (idx >= 0) {
-        user.likedMediaIds.splice(idx, 1);
-        item.likes = Math.max(0, (item.likes || 0) - 1);
-      } else {
-        user.likedMediaIds.push(item.id);
-        item.likes = (item.likes || 0) + 1;
-      }
-      likedMediaIds = user.likedMediaIds;
+  if (user) {
+    user.likedMediaIds = user.likedMediaIds || [];
+    const idx = user.likedMediaIds.indexOf(item.id);
+    if (idx >= 0) {
+      user.likedMediaIds.splice(idx, 1);
+      item.likes = Math.max(0, (item.likes || 0) - 1);
+    } else {
+      user.likedMediaIds.push(item.id);
+      item.likes = (item.likes || 0) + 1;
     }
-  } else {
-    item.likes = (item.likes || 0) + 1;
+    likedMediaIds = user.likedMediaIds;
   }
 
   item.views = (item.views || 0) + 1;
@@ -763,21 +762,29 @@ app.get("/api/vip/members", (req, res) => {
 });
 
 // =========================================================
-// LIVE STREAMING (YouTube / Facebook Live Style)
+// LIVE STREAMING & GLOBAL WEBRTC SIGNALING
 // =========================================================
-app.get("/api/frontend/live", (req, res) => {
+const liveSignalingMap = new Map();
+
+function getOrCreateSignaling(streamId) {
+  if (!liveSignalingMap.has(streamId)) {
+    liveSignalingMap.set(streamId, {
+      hostOffer: null,
+      hostCandidates: [],
+      viewers: new Map()
+    });
+  }
+  return liveSignalingMap.get(streamId);
+}
+
+app.get("/api/frontend/live", requireUserSession, (req, res) => {
   const db = loadDb();
   db.liveStreams = db.liveStreams || [];
   const active = db.liveStreams.filter((s) => s.status === "live");
   res.json({ streams: active });
 });
 
-app.post("/api/frontend/live/start", (req, res) => {
-  const session = getValidUserSession(req);
-  if (!session) {
-    return res.status(401).json({ error: "Login required before going live." });
-  }
-
+app.post("/api/frontend/live/start", requireUserSession, (req, res) => {
   const title = (req.body.title || "").trim();
   const category = (req.body.category || "Live Broadcast").trim();
   if (!title) {
@@ -785,11 +792,8 @@ app.post("/api/frontend/live/start", (req, res) => {
   }
 
   const db = loadDb();
-  const user = db.users.find((u) => u.email === session.email);
+  const user = db.users.find((u) => u.email === req.currentUser.email);
   if (!user) return res.status(404).json({ error: "Creator account not found." });
-  if (user.suspended) {
-    return res.status(403).json({ error: `Channel "${user.channelName}" is suspended.` });
-  }
 
   db.liveStreams = db.liveStreams || [];
   db.liveStreams.forEach((s) => {
@@ -842,6 +846,7 @@ app.post("/api/frontend/live/:id/end", (req, res) => {
 
   stream.status = "ended";
   stream.endedAt = new Date().toISOString();
+  liveSignalingMap.delete(stream.id);
   addAudit(
     db,
     adminSession ? adminSession.email : userSession.email,
@@ -852,19 +857,13 @@ app.post("/api/frontend/live/:id/end", (req, res) => {
   res.json({ success: true });
 });
 
-app.post("/api/frontend/live/:id/chat", (req, res) => {
-  const session = getValidUserSession(req);
-  if (!session) {
-    return res.status(401).json({ error: "Login required to send live chat messages." });
-  }
-
+app.post("/api/frontend/live/:id/chat", requireUserSession, (req, res) => {
   const db = loadDb();
   db.liveStreams = db.liveStreams || [];
   const stream = db.liveStreams.find((s) => s.id === req.params.id && s.status === "live");
   if (!stream) return res.status(404).json({ error: "Stream is offline." });
 
-  const user = db.users.find((u) => u.email === session.email);
-  const author = (user?.channelName || session.email.split("@")[0]).slice(0, 40);
+  const author = (req.currentUser?.channelName || req.currentUser.email.split("@")[0]).slice(0, 40);
   const text = (req.body.text || "").trim().slice(0, 240);
   if (!text) return res.status(400).json({ error: "Message cannot be empty." });
 
@@ -880,7 +879,7 @@ app.post("/api/frontend/live/:id/chat", (req, res) => {
   res.json({ success: true, chat: stream.chat });
 });
 
-app.post("/api/frontend/live/:id/react", (req, res) => {
+app.post("/api/frontend/live/:id/react", requireUserSession, (req, res) => {
   const db = loadDb();
   db.liveStreams = db.liveStreams || [];
   const stream = db.liveStreams.find((s) => s.id === req.params.id && s.status === "live");
@@ -889,6 +888,93 @@ app.post("/api/frontend/live/:id/react", (req, res) => {
   stream.likes = (stream.likes || 0) + 1;
   saveDb(db);
   res.json({ success: true, likes: stream.likes });
+});
+
+app.post("/api/frontend/live/:id/signal/host-offer", requireUserSession, (req, res) => {
+  const db = loadDb();
+  const stream = (db.liveStreams || []).find((s) => s.id === req.params.id && s.status === "live");
+  if (!stream) return res.status(404).json({ error: "Live stream not found." });
+  if (stream.hostEmail !== req.currentUser.email) {
+    return res.status(403).json({ error: "Only the stream host can publish an offer." });
+  }
+  const sig = getOrCreateSignaling(stream.id);
+  sig.hostOffer = req.body.offer || null;
+  sig.hostCandidates = [];
+  res.json({ success: true });
+});
+
+app.post("/api/frontend/live/:id/signal/host-candidate", requireUserSession, (req, res) => {
+  const sig = getOrCreateSignaling(req.params.id);
+  if (req.body.candidate) sig.hostCandidates.push(req.body.candidate);
+  res.json({ success: true });
+});
+
+app.post("/api/frontend/live/:id/signal/viewer-join", requireUserSession, (req, res) => {
+  const db = loadDb();
+  const stream = (db.liveStreams || []).find((s) => s.id === req.params.id && s.status === "live");
+  if (!stream) return res.status(404).json({ error: "Live stream is offline." });
+
+  const viewerId = (req.body.viewerId || "").trim() || "vw_" + crypto.randomBytes(4).toString("hex");
+  const sig = getOrCreateSignaling(stream.id);
+  if (!sig.viewers.has(viewerId)) {
+    sig.viewers.set(viewerId, { answer: null, toViewerCandidates: [], viewerCandidates: [] });
+    stream.viewers = Math.max(1, (stream.viewers || 1) + 1);
+    saveDb(db);
+  }
+  res.json({
+    success: true,
+    viewerId,
+    hostOffer: sig.hostOffer,
+    hostCandidates: sig.hostCandidates
+  });
+});
+
+app.post("/api/frontend/live/:id/signal/viewer-answer", requireUserSession, (req, res) => {
+  const viewerId = (req.body.viewerId || "").trim();
+  if (!viewerId) return res.status(400).json({ error: "viewerId required." });
+  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
+  if (!vEntry) return res.status(404).json({ error: "Viewer session not found." });
+  vEntry.answer = req.body.answer || null;
+  res.json({ success: true });
+});
+
+app.post("/api/frontend/live/:id/signal/viewer-candidate", requireUserSession, (req, res) => {
+  const viewerId = (req.body.viewerId || "").trim();
+  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
+  if (vEntry && req.body.candidate) vEntry.viewerCandidates.push(req.body.candidate);
+  res.json({ success: true });
+});
+
+app.get("/api/frontend/live/:id/signal/host-poll", requireUserSession, (req, res) => {
+  const sig = getOrCreateSignaling(req.params.id);
+  const viewerAnswers = [];
+  for (const [viewerId, entry] of sig.viewers.entries()) {
+    if (entry.answer || entry.viewerCandidates.length) {
+      viewerAnswers.push({
+        viewerId,
+        answer: entry.answer,
+        viewerCandidates: entry.viewerCandidates.splice(0, entry.viewerCandidates.length)
+      });
+      if (entry.answer) entry.answer = null;
+    }
+  }
+  res.json({ success: true, viewers: viewerAnswers });
+});
+
+app.post("/api/frontend/live/:id/signal/host-to-viewer-candidate", requireUserSession, (req, res) => {
+  const viewerId = (req.body.viewerId || "").trim();
+  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
+  if (vEntry && req.body.candidate) vEntry.toViewerCandidates.push(req.body.candidate);
+  res.json({ success: true });
+});
+
+app.get("/api/frontend/live/:id/signal/viewer-poll", requireUserSession, (req, res) => {
+  const viewerId = (req.query.viewerId || "").trim();
+  const sig = getOrCreateSignaling(req.params.id);
+  const vEntry = sig.viewers.get(viewerId);
+  if (!vEntry) return res.json({ success: true, candidates: [] });
+  const candidates = vEntry.toViewerCandidates.splice(0, vEntry.toViewerCandidates.length);
+  res.json({ success: true, hostOffer: sig.hostOffer, candidates });
 });
 
 // Admin-Only Endpoints
@@ -985,274 +1071,4 @@ app.listen(PORT, () => {
   console.log(`MONTUNE Backend Console : http://localhost:${PORT}/admin`);
   console.log(`MONTUNE VIP Lounge      : http://localhost:${PORT}/vip`);
   console.log(`MONTUNE Frontend        : http://localhost:${PORT}/frontend`);
-});
-// =========================================================
-// GLOBAL LIVE WEBRTC SIGNALING (Host <-> Viewers Worldwide)
-// =========================================================
-const liveSignalingMap = new Map(); // streamId -> { hostOffer, hostCandidates, viewers: Map(viewerId -> { answer, hostCandidates, viewerCandidates }) }
-
-function getOrCreateSignaling(streamId) {
-  if (!liveSignalingMap.has(streamId)) {
-    liveSignalingMap.set(streamId, {
-      hostOffer: null,
-      hostCandidates: [],
-      viewers: new Map()
-    });
-  }
-  return liveSignalingMap.get(streamId);
-}
-
-app.post("/api/frontend/live/:id/signal/host-offer", (req, res) => {
-  const session = getValidUserSession(req);
-  if (!session) return res.status(401).json({ error: "Login required." });
-
-  const db = loadDb();
-  const stream = (db.liveStreams || []).find((s) => s.id === req.params.id && s.status === "live");
-  if (!stream) return res.status(404).json({ error: "Live stream not found." });
-  if (stream.hostEmail !== session.email) {
-    return res.status(403).json({ error: "Only the stream host can publish an offer." });
-  }
-
-  const sig = getOrCreateSignaling(stream.id);
-  sig.hostOffer = req.body.offer || null;
-  sig.hostCandidates = [];
-  res.json({ success: true });
-});
-
-app.post("/api/frontend/live/:id/signal/host-candidate", (req, res) => {
-  const session = getValidUserSession(req);
-  if (!session) return res.status(401).json({ error: "Login required." });
-
-  const sig = getOrCreateSignaling(req.params.id);
-  if (req.body.candidate) {
-    sig.hostCandidates.push(req.body.candidate);
-  }
-  res.json({ success: true });
-});
-
-app.post("/api/frontend/live/:id/signal/viewer-join", (req, res) => {
-  const db = loadDb();
-  const stream = (db.liveStreams || []).find((s) => s.id === req.params.id && s.status === "live");
-  if (!stream) return res.status(404).json({ error: "Live stream is offline." });
-
-  const viewerId = (req.body.viewerId || "").trim() || "vw_" + crypto.randomBytes(4).toString("hex");
-  const sig = getOrCreateSignaling(stream.id);
-  if (!sig.viewers.has(viewerId)) {
-    sig.viewers.set(viewerId, {
-      answer: null,
-      toViewerCandidates: [],
-      viewerCandidates: []
-    });
-    stream.viewers = Math.max(1, (stream.viewers || 1) + 1);
-    saveDb(db);
-  }
-
-  res.json({
-    success: true,
-    viewerId,
-    hostOffer: sig.hostOffer,
-    hostCandidates: sig.hostCandidates
-  });
-});
-
-app.post("/api/frontend/live/:id/signal/viewer-answer", (req, res) => {
-  const viewerId = (req.body.viewerId || "").trim();
-  if (!viewerId) return res.status(400).json({ error: "viewerId required." });
-
-  const sig = getOrCreateSignaling(req.params.id);
-  const vEntry = sig.viewers.get(viewerId);
-  if (!vEntry) return res.status(404).json({ error: "Viewer session not found." });
-
-  vEntry.answer = req.body.answer || null;
-  res.json({ success: true });
-});
-
-app.post("/api/frontend/live/:id/signal/viewer-candidate", (req, res) => {
-  const viewerId = (req.body.viewerId || "").trim();
-  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
-  if (vEntry && req.body.candidate) {
-    vEntry.viewerCandidates.push(req.body.candidate);
-  }
-  res.json({ success: true });
-});
-
-app.get("/api/frontend/live/:id/signal/host-poll", (req, res) => {
-  const session = getValidUserSession(req);
-  if (!session) return res.status(401).json({ error: "Login required." });
-
-  const sig = getOrCreateSignaling(req.params.id);
-  const viewerAnswers = [];
-  for (const [viewerId, entry] of sig.viewers.entries()) {
-    if (entry.answer || entry.viewerCandidates.length) {
-      viewerAnswers.push({
-        viewerId,
-        answer: entry.answer,
-        viewerCandidates: entry.viewerCandidates.splice(0, entry.viewerCandidates.length)
-      });
-      if (entry.answer) entry.answer = null;
-    }
-  }
-  res.json({ success: true, viewers: viewerAnswers });
-});
-
-app.post("/api/frontend/live/:id/signal/host-to-viewer-candidate", (req, res) => {
-  const session = getValidUserSession(req);
-  if (!session) return res.status(401).json({ error: "Login required." });
-
-  const viewerId = (req.body.viewerId || "").trim();
-  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
-  if (vEntry && req.body.candidate) {
-    vEntry.toViewerCandidates.push(req.body.candidate);
-  }
-  res.json({ success: true });
-});
-
-app.get("/api/frontend/live/:id/signal/viewer-poll", (req, res) => {
-  const viewerId = (req.query.viewerId || "").trim();
-  const sig = getOrCreateSignaling(req.params.id);
-  const vEntry = sig.viewers.get(viewerId);
-  if (!vEntry) return res.json({ success: true, candidates: [] });
-
-  const candidates = vEntry.toViewerCandidates.splice(0, vEntry.toViewerCandidates.length);
-  res.json({ success: true, hostOffer: sig.hostOffer, candidates });
-});function requireUserSession(req, res, next) {
-  const session = getValidUserSession(req);
-  if (!session) {
-    return res.status(401).json({
-      error: "Authentication required. Please sign in with your individual account credentials."
-    });
-  }
-  const db = loadDb();
-  const user = db.users.find((u) => u.email === session.email);
-  if (!user) {
-    userSessions.delete(session.token);
-    return res.status(401).json({ error: "Account session invalid." });
-  }
-  if (user.suspended) {
-    return res.status(403).json({
-      error: `Account "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
-    });
-  }
-  req.userSession = session;
-  req.currentUser = user;
-  next();
-}
-
-app.get("/api/frontend/feed", requireUserSession, (req, res) => {
-  const db = loadDb();
-  const suspendedEmails = new Set(db.users.filter((u) => u.suspended).map((u) => u.email));
-  const activeCreators = db.users
-    .filter((u) => !suspendedEmails.has(u.email))
-    .map(sanitizeUser);
-
-  res.json({
-    account: sanitizeUser(req.currentUser),
-    media: db.media.filter((m) => !suspendedEmails.has(m.uploaderEmail)),
-    creators: activeCreators
-  });
-});
-
-app.get("/api/frontend/live", requireUserSession, (req, res) => {
-  const db = loadDb();
-  db.liveStreams = db.liveStreams || [];
-  res.json({ streams: db.liveStreams.filter((s) => s.status === "live") });
-});
-
-const liveSignalingMap = new Map();
-
-function getOrCreateSignaling(streamId) {
-  if (!liveSignalingMap.has(streamId)) {
-    liveSignalingMap.set(streamId, {
-      hostOffer: null,
-      hostCandidates: [],
-      viewers: new Map()
-    });
-  }
-  return liveSignalingMap.get(streamId);
-}
-
-app.post("/api/frontend/live/:id/signal/host-offer", requireUserSession, (req, res) => {
-  const db = loadDb();
-  const stream = (db.liveStreams || []).find((s) => s.id === req.params.id && s.status === "live");
-  if (!stream) return res.status(404).json({ error: "Live stream not found." });
-  if (stream.hostEmail !== req.currentUser.email) {
-    return res.status(403).json({ error: "Only the stream host can publish an offer." });
-  }
-  const sig = getOrCreateSignaling(stream.id);
-  sig.hostOffer = req.body.offer || null;
-  sig.hostCandidates = [];
-  res.json({ success: true });
-});
-
-app.post("/api/frontend/live/:id/signal/host-candidate", requireUserSession, (req, res) => {
-  const sig = getOrCreateSignaling(req.params.id);
-  if (req.body.candidate) sig.hostCandidates.push(req.body.candidate);
-  res.json({ success: true });
-});
-
-app.post("/api/frontend/live/:id/signal/viewer-join", requireUserSession, (req, res) => {
-  const db = loadDb();
-  const stream = (db.liveStreams || []).find((s) => s.id === req.params.id && s.status === "live");
-  if (!stream) return res.status(404).json({ error: "Live stream is offline." });
-
-  const viewerId = (req.body.viewerId || "").trim() || "vw_" + crypto.randomBytes(4).toString("hex");
-  const sig = getOrCreateSignaling(stream.id);
-  if (!sig.viewers.has(viewerId)) {
-    sig.viewers.set(viewerId, { answer: null, toViewerCandidates: [], viewerCandidates: [] });
-    stream.viewers = Math.max(1, (stream.viewers || 1) + 1);
-    saveDb(db);
-  }
-  res.json({
-    success: true,
-    viewerId,
-    hostOffer: sig.hostOffer,
-    hostCandidates: sig.hostCandidates
-  });
-});
-
-app.post("/api/frontend/live/:id/signal/viewer-answer", requireUserSession, (req, res) => {
-  const viewerId = (req.body.viewerId || "").trim();
-  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
-  if (!vEntry) return res.status(404).json({ error: "Viewer session not found." });
-  vEntry.answer = req.body.answer || null;
-  res.json({ success: true });
-});
-
-app.post("/api/frontend/live/:id/signal/viewer-candidate", requireUserSession, (req, res) => {
-  const viewerId = (req.body.viewerId || "").trim();
-  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
-  if (vEntry && req.body.candidate) vEntry.viewerCandidates.push(req.body.candidate);
-  res.json({ success: true });
-});
-
-app.get("/api/frontend/live/:id/signal/host-poll", requireUserSession, (req, res) => {
-  const sig = getOrCreateSignaling(req.params.id);
-  const viewerAnswers = [];
-  for (const [viewerId, entry] of sig.viewers.entries()) {
-    if (entry.answer || entry.viewerCandidates.length) {
-      viewerAnswers.push({
-        viewerId,
-        answer: entry.answer,
-        viewerCandidates: entry.viewerCandidates.splice(0, entry.viewerCandidates.length)
-      });
-      if (entry.answer) entry.answer = null;
-    }
-  }
-  res.json({ success: true, viewers: viewerAnswers });
-});
-
-app.post("/api/frontend/live/:id/signal/host-to-viewer-candidate", requireUserSession, (req, res) => {
-  const viewerId = (req.body.viewerId || "").trim();
-  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
-  if (vEntry && req.body.candidate) vEntry.toViewerCandidates.push(req.body.candidate);
-  res.json({ success: true });
-});
-
-app.get("/api/frontend/live/:id/signal/viewer-poll", requireUserSession, (req, res) => {
-  const viewerId = (req.query.viewerId || "").trim();
-  const sig = getOrCreateSignaling(req.params.id);
-  const vEntry = sig.viewers.get(viewerId);
-  if (!vEntry) return res.json({ success: true, candidates: [] });
-  const candidates = vEntry.toViewerCandidates.splice(0, vEntry.toViewerCandidates.length);
-  res.json({ success: true, hostOffer: sig.hostOffer, candidates });
 });
