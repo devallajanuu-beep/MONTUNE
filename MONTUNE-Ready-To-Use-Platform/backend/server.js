@@ -52,6 +52,7 @@ if (fs.existsSync(FRONTEND_DIR)) {
 const PERMANENT_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "devallajan@gmail.com").trim().toLowerCase();
 const BREVO_SENDER_EMAIL = (process.env.BREVO_SENDER_EMAIL || PERMANENT_ADMIN_EMAIL).trim().toLowerCase();
 const BREVO_SENDER_NAME = (process.env.BREVO_SENDER_NAME || "MONTUNE").trim();
+const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || "").trim();
 
 function normalizeAppPassword(raw) {
   if (typeof raw !== "string") return "";
@@ -167,6 +168,34 @@ function sanitizeUser(user) {
   if (!user) return null;
   const { passwordHash, ...safe } = user;
   return safe;
+}
+
+async function verifyGoogleIdToken(idToken) {
+  if (!idToken || typeof idToken !== "string") {
+    throw new Error("Missing Google credential token.");
+  }
+
+  const url = `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`;
+  const res = await fetch(url);
+  const payload = await res.json().catch(() => ({}));
+
+  if (!res.ok || !payload.email) {
+    throw new Error(payload.error_description || "Invalid Google ID token.");
+  }
+
+  if (GOOGLE_CLIENT_ID && payload.aud !== GOOGLE_CLIENT_ID) {
+    throw new Error("Google token audience does not match GOOGLE_CLIENT_ID.");
+  }
+
+  if (payload.email_verified === "false" || payload.email_verified === false) {
+    throw new Error("Google account email is not verified.");
+  }
+
+  return {
+    email: String(payload.email).trim().toLowerCase(),
+    name: String(payload.name || payload.email.split("@")[0]).trim(),
+    picture: String(payload.picture || "").trim()
+  };
 }
 
 const storage = multer.diskStorage({
@@ -378,7 +407,8 @@ app.get("/api/health", (req, res) => {
     ok: true,
     permanentAdmin: PERMANENT_ADMIN_EMAIL,
     brevoConnected: brevoConfigured,
-    gmailConnected: brevoConfigured || isValidAppPassword(pass)
+    gmailConnected: brevoConfigured || isValidAppPassword(pass),
+    googleAuthConfigured: Boolean(GOOGLE_CLIENT_ID)
   });
 });
 
@@ -480,7 +510,7 @@ app.post("/api/admin/logout", (req, res) => {
 });
 
 // =========================================================
-// INDIVIDUAL USER CREDENTIALS & SESSIONS (Sign Up / Login)
+// INDIVIDUAL USER CREDENTIALS, GOOGLE AUTH & SESSIONS
 // =========================================================
 app.post("/api/frontend/users/register", (req, res) => {
   const name = (req.body.name || "").trim();
@@ -510,6 +540,7 @@ app.post("/api/frontend/users/register", (req, res) => {
     channelName: channelName || derivedName,
     email,
     passwordHash: hashPassword(password),
+    authProvider: "password",
     bio: "Creator on MONTUNE",
     avatarUrl: "",
     likedMediaIds: [],
@@ -575,6 +606,78 @@ app.post("/api/frontend/users/login", (req, res) => {
     expiresAt: session.expiresAt,
     user: sanitizeUser(user)
   });
+});
+
+app.post("/api/frontend/users/google", async (req, res) => {
+  try {
+    const idToken = String(req.body.credential || req.body.idToken || "").trim();
+    const isVip = Boolean(req.body.isVip);
+    const vipTier = isVip ? (req.body.vipTier || "Gold VIP").trim() : "";
+
+    const googleProfile = await verifyGoogleIdToken(idToken);
+    const db = loadDb();
+    let user = db.users.find((u) => u.email === googleProfile.email);
+
+    if (!user) {
+      user = {
+        id: "usr_" + crypto.randomBytes(4).toString("hex"),
+        name: googleProfile.name,
+        channelName: googleProfile.name,
+        email: googleProfile.email,
+        passwordHash: hashPassword(crypto.randomBytes(24).toString("hex")),
+        authProvider: "google",
+        bio: "Creator on MONTUNE",
+        avatarUrl: googleProfile.picture || "",
+        likedMediaIds: [],
+        settings: {
+          autoplay: true,
+          spatialSonic: true,
+          privateLikes: false
+        },
+        role: "creator",
+        isVip,
+        vipTier,
+        vipSince: isVip ? new Date().toISOString() : null,
+        strikes: 0,
+        suspended: false,
+        suspendedReason: "",
+        followers: 0,
+        createdAt: new Date().toISOString()
+      };
+      db.users.unshift(user);
+      addAudit(db, user.email, "USER_GOOGLE_REGISTERED", `Created account via Google for "${user.channelName}"`);
+    } else {
+      if (user.suspended) {
+        return res.status(403).json({
+          error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
+        });
+      }
+      if (!user.avatarUrl && googleProfile.picture) {
+        user.avatarUrl = googleProfile.picture;
+      }
+      if (isVip && !user.isVip) {
+        user.isVip = true;
+        user.vipTier = vipTier || "Gold VIP";
+        user.vipSince = user.vipSince || new Date().toISOString();
+      }
+      user.likedMediaIds = user.likedMediaIds || [];
+      user.settings = user.settings || { autoplay: true, spatialSonic: true, privateLikes: false };
+      addAudit(db, user.email, "USER_GOOGLE_LOGIN", `Authenticated via Google for "${user.channelName}"`);
+    }
+
+    saveDb(db);
+    const session = issueUserSession(user);
+    return res.json({
+      success: true,
+      token: session.token,
+      expiresAt: session.expiresAt,
+      user: sanitizeUser(user)
+    });
+  } catch (err) {
+    return res.status(401).json({
+      error: err?.message || "Google sign-in verification failed."
+    });
+  }
 });
 
 app.post("/api/frontend/users/logout", (req, res) => {

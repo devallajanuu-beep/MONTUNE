@@ -6,6 +6,9 @@ const THEME_STORAGE_KEY = "montune_theme_mode";
 const SESSION_TOKEN_KEY = "montune_active_session_token";
 const FOLLOWING_STORAGE_KEY = "montune_circle_following";
 
+// Replace with your Web Client ID from Google Cloud Console
+const GOOGLE_CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com";
+
 const RTC_CONFIG = {
   iceServers: [
     { urls: "stun:stun.l.google.com:19302" },
@@ -203,6 +206,9 @@ function setWorkspaceLocked(locked) {
   if (gate) gate.classList.toggle("hidden", !locked);
   if (mainStage) mainStage.classList.toggle("locked-blur", locked);
   if (navRail) navRail.classList.toggle("locked-blur", locked);
+  if (locked) {
+    initGoogleSignInButtons();
+  }
 }
 
 function clearPrivateWorkspaceState() {
@@ -242,6 +248,9 @@ function toggleFollow(email) {
 
 function openModal(id) {
   document.getElementById(id)?.classList.remove("hidden");
+  if (id === "accountModal") {
+    initGoogleSignInButtons();
+  }
 }
 
 function closeModal(id) {
@@ -257,6 +266,7 @@ function switchGateTab(mode) {
   document.getElementById("gateHeading").textContent = isLogin
     ? "Sign In to Your MONTUNE Account"
     : "Create Your Individual MONTUNE Page";
+  initGoogleSignInButtons();
 }
 
 function setAuthModalTab(mode) {
@@ -272,6 +282,104 @@ function setAuthModalTab(mode) {
   if (regTab) regTab.classList.toggle("active", !isLogin);
   if (loginForm) loginForm.classList.toggle("hidden", !isLogin);
   if (regForm) regForm.classList.toggle("hidden", isLogin);
+  initGoogleSignInButtons();
+}
+
+async function completeAuthenticatedSession(token, user) {
+  setAuthToken(token);
+  setUser(user);
+  updateAccountHeader();
+  closeModal("accountModal");
+  setWorkspaceLocked(false);
+  await syncAllData();
+  await fetchLiveStreams();
+  if (pendingDeepLink) {
+    const next = pendingDeepLink;
+    pendingDeepLink = null;
+    executeDeepLink(next);
+  }
+}
+
+async function handleGoogleCredentialResponse(response) {
+  if (!response || !response.credential) return;
+  const regVipChecked = Boolean(
+    document.getElementById("gateRegVip")?.checked ||
+      document.getElementById("accVip")?.checked
+  );
+
+  const errorTargets = [
+    document.getElementById("gateLoginError"),
+    document.getElementById("gateRegError"),
+    document.getElementById("loginError"),
+    document.getElementById("accError")
+  ];
+  errorTargets.forEach((el) => {
+    if (el) el.textContent = "";
+  });
+
+  try {
+    const res = await fetch(`${API_BASE}/api/frontend/users/google`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        credential: response.credential,
+        isVip: regVipChecked,
+        vipTier: "Gold VIP"
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.user || !data.token) {
+      const msg = data.error || "Google sign-in failed.";
+      errorTargets.forEach((el) => {
+        if (el) el.textContent = msg;
+      });
+      return;
+    }
+
+    await completeAuthenticatedSession(data.token, data.user);
+  } catch (err) {
+    const msg = err?.message || "Network error during Google sign-in.";
+    errorTargets.forEach((el) => {
+      if (el) el.textContent = msg;
+    });
+  }
+}
+
+let googleIdentityInitialized = false;
+
+function initGoogleSignInButtons() {
+  const containers = Array.from(
+    document.querySelectorAll("#googleSignInBtn, .google-signin-slot")
+  );
+  if (!containers.length) return;
+
+  if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.startsWith("YOUR_GOOGLE_CLIENT_ID")) {
+    containers.forEach((el) => {
+      el.innerHTML =
+        '<div class="muted" style="font-size:12px;text-align:center;">Set <code>GOOGLE_CLIENT_ID</code> in <code>frontend/script.js</code> and Render env to enable Google Sign-In.</div>';
+    });
+    return;
+  }
+
+  if (!window.google?.accounts?.id) return;
+
+  if (!googleIdentityInitialized) {
+    window.google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleGoogleCredentialResponse
+    });
+    googleIdentityInitialized = true;
+  }
+
+  containers.forEach((container) => {
+    container.innerHTML = "";
+    window.google.accounts.id.renderButton(container, {
+      theme: "filled_black",
+      size: "large",
+      text: "continue_with",
+      width: 320
+    });
+  });
 }
 
 function openProfileOrAuth() {
@@ -1091,18 +1199,8 @@ document.getElementById("gateLoginForm")?.addEventListener("submit", async (e) =
       return;
     }
 
-    setAuthToken(data.token);
-    setUser(data.user);
     document.getElementById("gateLoginForm").reset();
-    updateAccountHeader();
-    setWorkspaceLocked(false);
-    await syncAllData();
-    await fetchLiveStreams();
-    if (pendingDeepLink) {
-      const next = pendingDeepLink;
-      pendingDeepLink = null;
-      executeDeepLink(next);
-    }
+    await completeAuthenticatedSession(data.token, data.user);
   } catch (err) {
     errEl.textContent = err?.message || "Unable to sign in right now.";
   }
@@ -1132,13 +1230,8 @@ document.getElementById("gateRegisterForm")?.addEventListener("submit", async (e
       return;
     }
 
-    setAuthToken(data.token);
-    setUser(data.user);
     document.getElementById("gateRegisterForm").reset();
-    updateAccountHeader();
-    setWorkspaceLocked(false);
-    await syncAllData();
-    await fetchLiveStreams();
+    await completeAuthenticatedSession(data.token, data.user);
   } catch (err) {
     errEl.textContent = err?.message || "Unable to create account right now.";
   }
@@ -1204,14 +1297,8 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
       errEl.textContent = data.error || "Invalid email or password.";
       return;
     }
-    setAuthToken(data.token);
-    setUser(data.user);
     document.getElementById("loginForm").reset();
-    updateAccountHeader();
-    closeModal("accountModal");
-    setWorkspaceLocked(false);
-    await syncAllData();
-    await fetchLiveStreams();
+    await completeAuthenticatedSession(data.token, data.user);
   } catch (err) {
     errEl.textContent = err?.message || "Network error during login.";
   }
@@ -1239,14 +1326,8 @@ document.getElementById("accountForm").addEventListener("submit", async (e) => {
     err.textContent = data.error || "Account creation failed.";
     return;
   }
-  setAuthToken(data.token);
-  setUser(data.user);
   document.getElementById("accountForm").reset();
-  updateAccountHeader();
-  closeModal("accountModal");
-  setWorkspaceLocked(false);
-  await syncAllData();
-  await fetchLiveStreams();
+  await completeAuthenticatedSession(data.token, data.user);
 });
 
 document.getElementById("settingsAvatarInput").addEventListener("change", (e) => {
@@ -1694,6 +1775,10 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && getUser() && getAuthToken()) {
     syncAllData();
   }
+});
+
+window.addEventListener("load", () => {
+  initGoogleSignInButtons();
 });
 
 let savedTheme = "dark";
