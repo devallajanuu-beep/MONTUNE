@@ -79,6 +79,17 @@ function resolveAssetUrl(url) {
   return `${API_BASE}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
+async function parseApiJson(res) {
+  const rawText = await res.text();
+  if (!rawText) return {};
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    const snippet = rawText.replace(/\s+/g, " ").trim().slice(0, 90);
+    throw new Error(`Expected JSON from server (HTTP ${res.status}), got: ${snippet}`);
+  }
+}
+
 function applyThemeMode(mode) {
   const cleanMode = mode === "bright" ? "bright" : "dark";
   document.documentElement.setAttribute("data-theme", cleanMode);
@@ -290,7 +301,7 @@ async function submitManualLogin(email, password, errorElId) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password })
     });
-    const data = await res.json();
+    const data = await parseApiJson(res);
     if (!res.ok || !data.user || !data.token) {
       if (errEl) errEl.textContent = data.error || "Invalid email or password.";
       return;
@@ -310,7 +321,7 @@ async function submitManualSignup(payload, errorElId) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
-    const data = await res.json();
+    const data = await parseApiJson(res);
     if (!res.ok || !data.user || !data.token) {
       if (errEl) errEl.textContent = data.error || "Could not create account.";
       return;
@@ -348,7 +359,7 @@ function ensureGoogleTokenClient() {
             accessToken: tokenResponse.access_token
           })
         });
-        const data = await res.json();
+        const data = await parseApiJson(res);
         if (!res.ok || !data.user || !data.token) {
           if (statusEl) statusEl.textContent = data.error || "Google authentication failed.";
           return;
@@ -807,7 +818,7 @@ window.applaudMedia = async function (id) {
   }).catch(() => null);
 
   if (res && res.ok) {
-    const data = await res.json();
+    const data = await parseApiJson(res).catch(() => ({}));
     if (user && Array.isArray(data.likedMediaIds)) {
       user.likedMediaIds = data.likedMediaIds;
       setUser(user);
@@ -830,7 +841,7 @@ window.removeMyUpload = async function (id) {
     method: "DELETE",
     headers: authHeaders()
   });
-  const data = await res.json();
+  const data = await parseApiJson(res);
   if (!res.ok) {
     alert(data.error || "Only the original uploader or admin can remove this item.");
     return;
@@ -957,7 +968,7 @@ async function publishHostWebRtcOffer(streamId) {
         `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/host-poll`,
         { headers: authHeaders() }
       );
-      const data = await res.json();
+      const data = await parseApiJson(res);
 
       for (const vw of data.viewers || []) {
         let vPc = hostPeerConnections.get(vw.viewerId);
@@ -1074,7 +1085,7 @@ async function joinGlobalLiveAsViewer(streamId) {
   ).catch(() => null);
 
   if (!joinRes || !joinRes.ok) return;
-  const joinData = await joinRes.json();
+  const joinData = await parseApiJson(joinRes);
 
   if (joinData.hostOffer) {
     appliedOfferVersion = joinData.offerVersion || 1;
@@ -1089,7 +1100,7 @@ async function joinGlobalLiveAsViewer(streamId) {
         `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-poll?viewerId=${encodeURIComponent(activeViewerId)}`,
         { headers: authHeaders() }
       );
-      const data = await res.json();
+      const data = await parseApiJson(res);
       if (data.hostOffer && (data.offerVersion || 0) > appliedOfferVersion) {
         appliedOfferVersion = data.offerVersion || 1;
         await applyHostOfferToViewerPeer(streamId, data.hostOffer, data.hostCandidates || []);
@@ -1131,7 +1142,7 @@ async function fetchLiveStreams() {
       await lockAndLogout();
       return;
     }
-    const data = await res.json();
+    const data = await parseApiJson(res);
     liveStreams = data.streams || [];
     renderLiveGrid();
 
@@ -1336,7 +1347,7 @@ document.getElementById("profileSettingsForm").addEventListener("submit", async 
     headers: authHeaders(),
     body: formData
   });
-  const data = await res.json();
+  const data = await parseApiJson(res);
   if (res.ok && data.user) {
     setUser(data.user);
     updateAccountHeader();
@@ -1446,7 +1457,7 @@ document.getElementById("goLiveForm")?.addEventListener("submit", async (e) => {
       category: document.getElementById("liveCategoryInput").value
     })
   });
-  const data = await res.json();
+  const data = await parseApiJson(res);
   if (!res.ok) {
     err.textContent = data.error || "Could not start live stream.";
     return;
@@ -1530,7 +1541,7 @@ document.getElementById("liveReactBtn")?.addEventListener("click", async () => {
     headers: authHeaders()
   }).catch(() => null);
   if (res && res.ok) {
-    const data = await res.json();
+    const data = await parseApiJson(res);
     document.getElementById("liveLikeCount").textContent = data.likes;
   }
 });
@@ -1554,7 +1565,7 @@ document.getElementById("liveChatForm")?.addEventListener("submit", async (e) =>
   }).catch(() => null);
 
   if (res && res.ok) {
-    const data = await res.json();
+    const data = await parseApiJson(res);
     renderLiveChat(data.chat);
   }
 });
@@ -1619,7 +1630,7 @@ async function validateSessionOnLoad() {
       setWorkspaceLocked(true);
       return false;
     }
-    const data = await res.json();
+    const data = await parseApiJson(res);
     if (!data.user) {
       setAuthToken("");
       setUser(null);
@@ -1656,8 +1667,8 @@ async function syncAllData() {
       await lockAndLogout();
       return;
     }
-    const feed = await feedRes.json();
-    const vip = await vipRes.json();
+    const feed = await parseApiJson(feedRes);
+    const vip = await parseApiJson(vipRes);
 
     mediaList = feed.media || [];
     activeCreators = feed.creators || [];

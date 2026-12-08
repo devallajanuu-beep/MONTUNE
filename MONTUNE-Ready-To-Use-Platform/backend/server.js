@@ -1,152 +1,119 @@
-require("dotenv").config();
-const fs = require("fs");
-const path = require("path");
 const express = require("express");
 const cors = require("cors");
-const nodemailer = require("nodemailer");
-const crypto = require("crypto");
 const multer = require("multer");
+const crypto = require("crypto");
+const nodemailer = require("nodemailer");
+const path = require("path");
+const fs = require("fs");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(cors());
-app.use(express.json({ limit: "15mb" }));
-app.use(express.urlencoded({ extended: true }));
-
-// SECURITY LOCK: Block public access to sensitive backend files, .env, and raw database JSON
-app.use((req, res, next) => {
-  const blocked = [".env", "server.js", "package.json", "package-lock.json", "/data", "montune-db.json"];
-  const lower = req.path.toLowerCase();
-  if (blocked.some((item) => lower.includes(item))) {
-    return res.status(403).json({ error: "Access Denied: Protected System File" });
-  }
-  next();
-});
-
-const UPLOAD_DIR = path.join(__dirname, "uploads");
-const MEDIA_UPLOAD_DIR = path.join(UPLOAD_DIR, "media");
-const AVATAR_UPLOAD_DIR = path.join(UPLOAD_DIR, "avatars");
-const DATA_DIR = path.join(__dirname, "data");
+const ROOT_DIR = __dirname;
+const DATA_DIR = path.join(ROOT_DIR, "data");
+const UPLOAD_DIR = path.join(ROOT_DIR, "uploads");
 const DB_FILE = path.join(DATA_DIR, "montune-db.json");
-const ENV_FILE = path.join(__dirname, ".env");
 
-[UPLOAD_DIR, MEDIA_UPLOAD_DIR, AVATAR_UPLOAD_DIR, DATA_DIR].forEach((dir) => {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-});
+const FRONTEND_DIR = fs.existsSync(path.join(ROOT_DIR, "frontend"))
+  ? path.join(ROOT_DIR, "frontend")
+  : path.join(ROOT_DIR, "..", "frontend");
 
-app.use("/uploads/media", express.static(MEDIA_UPLOAD_DIR));
-app.use("/uploads/avatars", express.static(AVATAR_UPLOAD_DIR));
+const VIP_DIR = fs.existsSync(path.join(ROOT_DIR, "vip"))
+  ? path.join(ROOT_DIR, "vip")
+  : path.join(ROOT_DIR, "..", "vip");
 
-// Serve only safe console/VIP UI assets (never server.js or .env)
-app.get(["/admin.css", "/style.css"], (req, res) => res.sendFile(path.join(__dirname, "style.css")));
-app.get(["/admin.js", "/script.js"], (req, res) => res.sendFile(path.join(__dirname, "script.js")));
-app.get("/vip.css", (req, res) => res.sendFile(path.join(__dirname, "vip.css")));
-app.get("/vip.js", (req, res) => res.sendFile(path.join(__dirname, "vip.js")));
+fs.mkdirSync(DATA_DIR, { recursive: true });
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-const FRONTEND_DIR = path.resolve(__dirname, "..", "frontend");
-if (fs.existsSync(FRONTEND_DIR)) {
-  app.use("/frontend", express.static(FRONTEND_DIR));
-}
+// ============================================================================
+// PERMANENT ADMIN GMAIL OTP & GOOGLE CLIENT CONFIG
+// ============================================================================
+const ADMIN_GMAIL_EMAIL = (
+  process.env.ADMIN_GMAIL_EMAIL || "dxxxxxxxxn@gmail.com"
+).trim().toLowerCase();
 
-const PERMANENT_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "devallajan@gmail.com").trim().toLowerCase();
-const BREVO_SENDER_EMAIL = (process.env.BREVO_SENDER_EMAIL || PERMANENT_ADMIN_EMAIL).trim().toLowerCase();
-const BREVO_SENDER_NAME = (process.env.BREVO_SENDER_NAME || "MONTUNE").trim();
-const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || "").trim();
+const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || "").trim();
 
-function normalizeAppPassword(raw) {
-  if (typeof raw !== "string") return "";
-  return raw.replace(/[^a-zA-Z0-9]/g, "").trim();
-}
+const GMAIL_SMTP_USER = (
+  process.env.GMAIL_SMTP_USER || process.env.SMTP_USER || ADMIN_GMAIL_EMAIL
+).trim();
 
-function isValidAppPassword(pw) {
-  return typeof pw === "string" && /^[a-zA-Z0-9]{16}$/.test(pw);
-}
+const GMAIL_APP_PASSWORD = (
+  process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || ""
+).trim();
 
-function getAppPassword() {
-  if (process.env.EMAIL_APP_PASSWORD) {
-    const envPass = normalizeAppPassword(process.env.EMAIL_APP_PASSWORD);
-    if (isValidAppPassword(envPass)) return envPass;
+const SESSION_SECRET =
+  process.env.SESSION_SECRET || crypto.randomBytes(24).toString("hex");
+
+function createGmailTransporter() {
+  if (!GMAIL_SMTP_USER || !GMAIL_APP_PASSWORD) {
+    return null;
   }
-  if (fs.existsSync(ENV_FILE)) {
-    const raw = fs.readFileSync(ENV_FILE, "utf8");
-    const match = raw.match(/^EMAIL_APP_PASSWORD=(.*)$/m);
-    if (match && match[1]) {
-      return normalizeAppPassword(match[1]);
-    }
-  }
-  return "";
-}
-
-function saveAppPasswordToEnv(newPass) {
-  const clean = normalizeAppPassword(newPass);
-  const content = [
-    `PORT=${PORT}`,
-    `ADMIN_EMAIL=${PERMANENT_ADMIN_EMAIL}`,
-    `EMAIL_USER=${PERMANENT_ADMIN_EMAIL}`,
-    `EMAIL_APP_PASSWORD=${clean}`
-  ].join("\n") + "\n";
-
-  try {
-    fs.writeFileSync(ENV_FILE, content, "utf8");
-  } catch (err) {
-    console.warn("[ENV Write Warning]", err.message);
-  }
-
-  process.env.EMAIL_USER = PERMANENT_ADMIN_EMAIL;
-  process.env.EMAIL_APP_PASSWORD = clean;
-}
-
-function getBrevoApiKey() {
-  const raw = (process.env.BREVO_API_KEY || "").trim();
-  return raw || "";
-}
-
-function createGmailTransporter(appPassword) {
   return nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 587,
-    secure: false,
-    requireTLS: true,
+    service: "gmail",
     auth: {
-      user: PERMANENT_ADMIN_EMAIL,
-      pass: appPassword
-    },
-    connectionTimeout: 20000,
-    greetingTimeout: 15000,
-    socketTimeout: 25000
+      user: GMAIL_SMTP_USER,
+      pass: GMAIL_APP_PASSWORD
+    }
   });
 }
 
-function classifyMailerError(err) {
-  const code = (err && err.code) || "MAIL_ERROR";
-  const responseCode = err && err.responseCode;
-  const rawMessage = (err && (err.response || err.message)) || "Unknown mail error";
-
-  if (responseCode === 535 || /535|Invalid login|Username and Password not accepted/i.test(rawMessage)) {
-    return {
-      status: 401,
-      needGmailSetup: true,
-      error: "Gmail rejected the App Password. Re-enter a valid 16-character Google App Password below.",
-      detail: rawMessage
-    };
-  }
-
-  if (["ETIMEDOUT", "ECONNECTION", "ESOCKET", "ECONNREFUSED", "ENETUNREACH"].includes(code)) {
-    return {
-      status: 503,
-      needGmailSetup: false,
-      error: `Could not connect to mail server (${code}). Check outbound network/firewall settings and retry.`,
-      detail: rawMessage
-    };
-  }
-
+// ============================================================================
+// INITIAL DATABASE SEED
+// ============================================================================
+function createInitialDb() {
   return {
-    status: 500,
-    needGmailSetup: false,
-    error: `Email delivery failed (${code}): ${rawMessage}`,
-    detail: rawMessage
+    users: [],
+    media: [],
+    liveStreams: [],
+    auditLogs: [
+      {
+        id: "aud_init_1",
+        actor: "SYSTEM",
+        action: "WORKSPACE_READY",
+        details: `MONTUNE ready. Permanent Gmail OTP target: ${ADMIN_GMAIL_EMAIL}`,
+        createdAt: new Date().toISOString()
+      }
+    ]
   };
+}
+
+function loadDb() {
+  if (!fs.existsSync(DB_FILE)) {
+    const initial = createInitialDb();
+    fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2));
+    return initial;
+  }
+  try {
+    const raw = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
+    return {
+      users: Array.isArray(raw.users) ? raw.users : [],
+      media: Array.isArray(raw.media) ? raw.media : [],
+      liveStreams: Array.isArray(raw.liveStreams) ? raw.liveStreams : [],
+      auditLogs: Array.isArray(raw.auditLogs) ? raw.auditLogs : []
+    };
+  } catch {
+    const initial = createInitialDb();
+    fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2));
+    return initial;
+  }
+}
+
+function saveDb(db) {
+  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+}
+
+function addAudit(db, actor, action, details) {
+  db.auditLogs.unshift({
+    id: "aud_" + crypto.randomBytes(5).toString("hex"),
+    actor,
+    action,
+    details,
+    createdAt: new Date().toISOString()
+  });
+  if (db.auditLogs.length > 300) {
+    db.auditLogs = db.auditLogs.slice(0, 300);
+  }
 }
 
 function hashPassword(password) {
@@ -157,55 +124,184 @@ function hashPassword(password) {
 
 function verifyPassword(password, storedHash) {
   if (!storedHash || !storedHash.includes(":")) return false;
-  const [salt, originalHex] = storedHash.split(":");
+  const [salt, keyHex] = storedHash.split(":");
+  const keyBuf = Buffer.from(keyHex, "hex");
   const derivedBuf = crypto.scryptSync(String(password), salt, 64);
-  const originalBuf = Buffer.from(originalHex, "hex");
-  if (derivedBuf.length !== originalBuf.length) return false;
-  return crypto.timingSafeEqual(derivedBuf, originalBuf);
+  if (keyBuf.length !== derivedBuf.length) return false;
+  return crypto.timingSafeEqual(keyBuf, derivedBuf);
 }
 
-function sanitizeUser(user) {
-  if (!user) return null;
-  const { passwordHash, ...safe } = user;
-  return safe;
+function signToken(payloadObj) {
+  const payloadB64 = Buffer.from(JSON.stringify(payloadObj)).toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", SESSION_SECRET)
+    .update(payloadB64)
+    .digest("base64url");
+  return `${payloadB64}.${sig}`;
 }
 
-async function verifyGoogleIdToken(idToken) {
-  if (!idToken || typeof idToken !== "string") {
-    throw new Error("Missing Google credential token.");
+function verifyToken(token) {
+  if (!token || typeof token !== "string" || !token.includes(".")) return null;
+  const [payloadB64, sig] = token.split(".");
+  if (!payloadB64 || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac("sha256", SESSION_SECRET)
+    .update(payloadB64)
+    .digest("base64url");
+
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length) return null;
+  if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    if (!parsed.exp || Date.now() > Number(parsed.exp)) return null;
+    return parsed;
+  } catch {
+    return null;
   }
+}
 
-  const url = `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`;
-  const res = await fetch(url);
-  const payload = await res.json().catch(() => ({}));
-
-  if (!res.ok || !payload.email) {
-    throw new Error(payload.error_description || "Invalid Google ID token.");
+function extractBearerToken(req) {
+  const authHeader = String(req.headers.authorization || "");
+  if (authHeader.startsWith("Bearer ")) {
+    return authHeader.slice(7).trim();
   }
+  return "";
+}
 
-  if (GOOGLE_CLIENT_ID && payload.aud !== GOOGLE_CLIENT_ID) {
-    throw new Error("Google token audience does not match GOOGLE_CLIENT_ID.");
+function issueAdminSession(email) {
+  const expiresAt = Date.now() + 12 * 60 * 60 * 1000;
+  const token = signToken({
+    typ: "admin_otp",
+    email: email.toLowerCase(),
+    exp: expiresAt
+  });
+  return { token, expiresAt };
+}
+
+function issueUserSession(user) {
+  const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const token = signToken({
+    typ: "user_session",
+    userId: user.id,
+    email: user.email.toLowerCase(),
+    exp: expiresAt
+  });
+  return { token, expiresAt };
+}
+
+const revokedTokens = new Set();
+
+function requireAdminAuth(req, res, next) {
+  const token = extractBearerToken(req);
+  if (!token || revokedTokens.has(token)) {
+    return res.status(401).json({
+      error: "Admin session locked. Send and verify the 6-digit Gmail OTP first."
+    });
   }
-
-  if (payload.email_verified === "false" || payload.email_verified === false) {
-    throw new Error("Google account email is not verified.");
+  const verified = verifyToken(token);
+  if (!verified || verified.typ !== "admin_otp") {
+    return res.status(401).json({
+      error: "Admin session expired or invalid. Verify a fresh Gmail OTP."
+    });
   }
+  req.adminAuth = verified;
+  next();
+}
 
+function requireUserAuth(req, res, next) {
+  const token = extractBearerToken(req);
+  if (!token || revokedTokens.has(token)) {
+    return res.status(401).json({
+      error: "Authentication required. Please sign in to continue."
+    });
+  }
+  const verified = verifyToken(token);
+  if (!verified || verified.typ !== "user_session") {
+    return res.status(401).json({
+      error: "Session expired or invalid. Please sign in again."
+    });
+  }
+  const db = loadDb();
+  const user = db.users.find(
+    (u) => u.id === verified.userId && u.email.toLowerCase() === verified.email.toLowerCase()
+  );
+  if (!user) {
+    return res.status(401).json({
+      error: "Account session not found. Please sign in again."
+    });
+  }
+  req.authUser = user;
+  req.authToken = token;
+  next();
+}
+
+function sanitizeUser(u) {
   return {
-    email: String(payload.email).trim().toLowerCase(),
-    name: String(payload.name || payload.email.split("@")[0]).trim(),
-    picture: String(payload.picture || "").trim()
+    id: u.id,
+    name: u.name,
+    channelName: u.channelName,
+    email: u.email,
+    authProvider: u.authProvider || "manual",
+    bio: u.bio || "",
+    avatarUrl: u.avatarUrl || "",
+    likedMediaIds: Array.isArray(u.likedMediaIds) ? u.likedMediaIds : [],
+    settings: u.settings || { autoplay: true, spatialSonic: true, privateLikes: false },
+    role: u.role || "creator",
+    isVip: Boolean(u.isVip),
+    vipTier: u.vipTier || "",
+    vipSince: u.vipSince || null,
+    strikes: Number(u.strikes || 0),
+    suspended: Boolean(u.suspended),
+    suspendedReason: u.suspendedReason || "",
+    followers: Number(u.followers || 0),
+    createdAt: u.createdAt
   };
 }
 
+// ============================================================================
+// WEBRTC SIGNALING STORE FOR GLOBAL MULTI-USER LIVE BROADCASTS
+// ============================================================================
+const liveWebRtcRooms = new Map();
+
+function getOrCreateRoom(streamId) {
+  if (!liveWebRtcRooms.has(streamId)) {
+    liveWebRtcRooms.set(streamId, {
+      hostOffer: null,
+      offerVersion: 0,
+      hostCandidates: [],
+      viewers: new Map()
+    });
+  }
+  return liveWebRtcRooms.get(streamId);
+}
+
+const pendingGmailOtps = new Map();
+
+// ============================================================================
+// MIDDLEWARE & STATIC FILES
+// ============================================================================
+app.use(cors());
+app.use(express.json({ limit: "25mb" }));
+app.use(express.urlencoded({ extended: true }));
+app.use("/uploads", express.static(UPLOAD_DIR));
+
+if (fs.existsSync(FRONTEND_DIR)) {
+  app.use("/frontend", express.static(FRONTEND_DIR));
+}
+if (fs.existsSync(VIP_DIR)) {
+  app.use("/vip", express.static(VIP_DIR));
+}
+
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    if (file.fieldname === "avatarFile") return cb(null, AVATAR_UPLOAD_DIR);
-    return cb(null, MEDIA_UPLOAD_DIR);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname || "");
-    cb(null, `${Date.now()}-${crypto.randomBytes(4).toString("hex")}${ext}`);
+  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    const safeExt = /^[a-z0-9.]+$/.test(ext) ? ext : "";
+    cb(null, `montune_${Date.now()}_${crypto.randomBytes(4).toString("hex")}${safeExt}`);
   }
 });
 
@@ -214,409 +310,195 @@ const upload = multer({
   limits: { fileSize: 2 * 1024 * 1024 * 1024 }
 });
 
-function loadDb() {
-  if (!fs.existsSync(DB_FILE)) {
-    const initial = {
-      users: [],
-      media: [],
-      liveStreams: [],
-      auditLogs: [
-        {
-          id: "log_init",
-          time: new Date().toISOString(),
-          actor: "SYSTEM",
-          action: "PLATFORM_INITIALIZED",
-          detail: "MONTUNE Platform Ready"
-        }
-      ]
-    };
-    fs.writeFileSync(DB_FILE, JSON.stringify(initial, null, 2), "utf8");
-    return initial;
-  }
-  try {
-    const parsed = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
-    parsed.users = parsed.users || [];
-    parsed.media = parsed.media || [];
-    parsed.liveStreams = parsed.liveStreams || [];
-    parsed.auditLogs = parsed.auditLogs || [];
-    return parsed;
-  } catch {
-    return { users: [], media: [], liveStreams: [], auditLogs: [] };
-  }
-}
-
-function saveDb(db) {
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), "utf8");
-}
-
-function addAudit(db, actor, action, detail) {
-  db.auditLogs.unshift({
-    id: "log_" + crypto.randomBytes(4).toString("hex"),
-    time: new Date().toISOString(),
-    actor,
-    action,
-    detail
+// ============================================================================
+// HEALTH & PUBLIC CONFIG
+// ============================================================================
+app.get("/api/health", (_req, res) => {
+  res.json({
+    ok: true,
+    service: "MONTUNE Backend Server",
+    adminOtpEmail: ADMIN_GMAIL_EMAIL,
+    gmailSmtpConfigured: Boolean(GMAIL_SMTP_USER && GMAIL_APP_PASSWORD),
+    googleClientConfigured: Boolean(GOOGLE_CLIENT_ID),
+    timestamp: new Date().toISOString()
   });
-  if (db.auditLogs.length > 200) db.auditLogs.length = 200;
-}
+});
 
-const adminSessions = new Map();
-const userSessions = new Map();
-const emailOtpStore = new Map();
+// ============================================================================
+// PERMANENT GMAIL OTP ADMIN AUTHENTICATION
+// ============================================================================
+app.post("/api/admin/auth/send-otp", async (req, res) => {
+  const requestedEmail = String(req.body.email || ADMIN_GMAIL_EMAIL).trim().toLowerCase();
 
-function issueUserSession(user) {
-  const token = crypto.randomBytes(32).toString("hex");
-  const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
-  userSessions.set(token, { email: user.email, userId: user.id, expiresAt });
-  return { token, expiresAt };
-}
-
-function getValidUserSession(req) {
-  const authHeader = req.headers.authorization || "";
-  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!token) return null;
-  const session = userSessions.get(token);
-  if (!session || Date.now() > session.expiresAt) {
-    userSessions.delete(token);
-    return null;
-  }
-  return { ...session, token };
-}
-
-function requireUserSession(req, res, next) {
-  const session = getValidUserSession(req);
-  if (!session) {
-    return res.status(401).json({
-      error: "Authentication required. Please sign in with your individual account credentials."
-    });
-  }
-  const db = loadDb();
-  const user = db.users.find((u) => u.email === session.email);
-  if (!user) {
-    userSessions.delete(session.token);
-    return res.status(401).json({ error: "Account session invalid." });
-  }
-  if (user.suspended) {
+  if (requestedEmail !== ADMIN_GMAIL_EMAIL) {
     return res.status(403).json({
-      error: `Account "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
-    });
-  }
-  req.userSession = session;
-  req.currentUser = user;
-  next();
-}
-
-function getValidAdminSession(req) {
-  const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
-  const session = adminSessions.get(token);
-  if (!session || Date.now() > session.expiresAt) {
-    if (token) adminSessions.delete(token);
-    return null;
-  }
-  return session;
-}
-
-function requireAdmin(req, res, next) {
-  const session = getValidAdminSession(req);
-  if (!session) {
-    return res.status(401).json({ error: "Admin login required." });
-  }
-  req.admin = session;
-  next();
-}
-
-async function sendOtpEmail(appPass, overrideBrevoKey = "") {
-  const otp = crypto.randomInt(100000, 999999).toString();
-  const brevoApiKey = (overrideBrevoKey || getBrevoApiKey()).trim();
-  let deliveryMethod = "GMAIL_SMTP";
-
-  const subject = "MONTUNE Backend Console — 6-Digit Login OTP";
-  const text = `Your MONTUNE Backend Console OTP is ${otp}. Valid for 5 minutes.`;
-  const html = `
-    <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:480px;margin:0 auto;padding:26px;border-radius:14px;background:#090b10;border:1px solid #43351b;color:#f5f2eb;">
-      <div style="font-size:11px;letter-spacing:2px;color:#d4af37;font-weight:700;">MONTUNE EXECUTIVE SECURITY</div>
-      <h2 style="margin:10px 0 12px;color:#ffffff;">Admin Login OTP</h2>
-      <p style="color:#b8b2a6;font-size:14px;">Enter this 6-digit code in your MONTUNE Backend Console:</p>
-      <div style="margin:18px 0;padding:16px;background:#141822;border:1px solid #d4af37;border-radius:10px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#ffe08a;">
-        ${otp}
-      </div>
-      <p style="color:#8c8578;font-size:12px;">Valid for 5 minutes. Delivered strictly to your email inbox.</p>
-    </div>
-  `;
-
-  if (brevoApiKey) {
-    deliveryMethod = "BREVO_API";
-    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: {
-        accept: "application/json",
-        "api-key": brevoApiKey,
-        "content-type": "application/json"
-      },
-      body: JSON.stringify({
-        sender: {
-          name: BREVO_SENDER_NAME,
-          email: BREVO_SENDER_EMAIL
-        },
-        to: [
-          {
-            email: PERMANENT_ADMIN_EMAIL,
-            name: "MONTUNE Admin"
-          }
-        ],
-        subject,
-        htmlContent: html,
-        textContent: text
-      })
-    });
-
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const err = new Error(payload?.message || `Brevo API HTTP ${response.status}`);
-      err.code = `BREVO_${response.status}`;
-      err.response = JSON.stringify(payload);
-      throw err;
-    }
-  } else {
-    const transporter = createGmailTransporter(appPass);
-    await transporter.verify();
-    await transporter.sendMail({
-      from: `"MONTUNE Security" <${PERMANENT_ADMIN_EMAIL}>`,
-      to: PERMANENT_ADMIN_EMAIL,
-      subject,
-      text,
-      html
+      error: `OTP delivery is strictly restricted to the permanent admin Gmail (${ADMIN_GMAIL_EMAIL}).`
     });
   }
 
-  emailOtpStore.set(PERMANENT_ADMIN_EMAIL, {
-    otp,
-    expiresAt: Date.now() + 5 * 60 * 1000,
+  const transporter = createGmailTransporter();
+  if (!transporter) {
+    return res.status(503).json({
+      error: `Gmail SMTP is not configured yet. Set GMAIL_SMTP_USER (${ADMIN_GMAIL_EMAIL}) and GMAIL_APP_PASSWORD in environment variables.`
+    });
+  }
+
+  const code = String(crypto.randomInt(100000, 999999));
+  const expiresAt = Date.now() + 5 * 60 * 1000;
+
+  pendingGmailOtps.set(ADMIN_GMAIL_EMAIL, {
+    code,
+    expiresAt,
     attempts: 0
   });
 
-  const db = loadDb();
-  addAudit(db, PERMANENT_ADMIN_EMAIL, `OTP_SENT_${deliveryMethod}`, "6-digit OTP delivered to admin inbox");
-  saveDb(db);
-}
+  try {
+    await transporter.sendMail({
+      from: `"MONTUNE Security Vault" <${GMAIL_SMTP_USER}>`,
+      to: ADMIN_GMAIL_EMAIL,
+      subject: "Your MONTUNE Admin Login OTP Code",
+      text: [
+        `Your MONTUNE Executive Console one-time login code is: ${code}`,
+        "",
+        "This code expires in 5 minutes.",
+        "If you did not request this code, ignore this email."
+      ].join("\n"),
+      html: `
+        <div style="font-family:Arial,sans-serif;padding:20px;background:#0b0f19;color:#f8fafc;border-radius:10px;">
+          <h2 style="margin-top:0;color:#f5b942;">MONTUNE Admin Login OTP</h2>
+          <p>Use the 6-digit code below to unlock the MONTUNE Executive Console:</p>
+          <div style="font-size:28px;font-weight:800;letter-spacing:6px;padding:12px 18px;background:#161d2e;border:1px solid #334155;border-radius:8px;display:inline-block;color:#38bdf8;">
+            ${code}
+          </div>
+          <p style="color:#94a3b8;font-size:12px;margin-top:16px;">Expires in 5 minutes. Sent strictly to ${ADMIN_GMAIL_EMAIL}.</p>
+        </div>
+      `
+    });
 
-app.get("/api/health", (req, res) => {
-  const pass = getAppPassword();
-  const brevoConfigured = Boolean(getBrevoApiKey());
-  res.json({
-    ok: true,
-    permanentAdmin: PERMANENT_ADMIN_EMAIL,
-    brevoConnected: brevoConfigured,
-    gmailConnected: brevoConfigured || isValidAppPassword(pass),
-    googleAuthConfigured: Boolean(GOOGLE_CLIENT_ID)
+    const db = loadDb();
+    addAudit(db, ADMIN_GMAIL_EMAIL, "ADMIN_OTP_SENT", `Sent 6-digit Gmail OTP to ${ADMIN_GMAIL_EMAIL}`);
+    saveDb(db);
+
+    return res.json({
+      success: true,
+      email: ADMIN_GMAIL_EMAIL,
+      expiresInSeconds: 300,
+      message: `6-digit verification code sent to ${ADMIN_GMAIL_EMAIL}. Check your Gmail inbox or Spam folder.`
+    });
+  } catch (err) {
+    pendingGmailOtps.delete(ADMIN_GMAIL_EMAIL);
+    return res.status(502).json({
+      error: `Failed to send Gmail OTP: ${err.message}`
+    });
+  }
+});
+
+app.post("/api/admin/auth/verify-otp", (req, res) => {
+  const email = String(req.body.email || ADMIN_GMAIL_EMAIL).trim().toLowerCase();
+  const code = String(req.body.otp || "").trim();
+
+  if (email !== ADMIN_GMAIL_EMAIL) {
+    return res.status(403).json({
+      error: `Only ${ADMIN_GMAIL_EMAIL} is authorized as the permanent admin account.`
+    });
+  }
+
+  const record = pendingGmailOtps.get(ADMIN_GMAIL_EMAIL);
+  if (!record) {
+    return res.status(400).json({
+      error: "No active OTP found. Click 'Send Gmail OTP' first."
+    });
+  }
+
+  if (Date.now() > record.expiresAt) {
+    pendingGmailOtps.delete(ADMIN_GMAIL_EMAIL);
+    return res.status(400).json({
+      error: "OTP expired after 5 minutes. Click 'Send Gmail OTP' for a new code."
+    });
+  }
+
+  if (record.attempts >= 5) {
+    pendingGmailOtps.delete(ADMIN_GMAIL_EMAIL);
+    return res.status(429).json({
+      error: "Too many invalid OTP attempts. Request a new code."
+    });
+  }
+
+  if (code !== record.code) {
+    record.attempts += 1;
+    return res.status(401).json({
+      error: `Invalid 6-digit OTP code (${5 - record.attempts} attempts remaining).`
+    });
+  }
+
+  pendingGmailOtps.delete(ADMIN_GMAIL_EMAIL);
+  const session = issueAdminSession(ADMIN_GMAIL_EMAIL);
+
+  const db = loadDb();
+  addAudit(db, ADMIN_GMAIL_EMAIL, "ADMIN_OTP_VERIFIED", "Admin unlocked Executive Console via Gmail OTP");
+  saveDb(db);
+
+  return res.json({
+    success: true,
+    email: ADMIN_GMAIL_EMAIL,
+    token: session.token,
+    expiresAt: session.expiresAt
   });
 });
 
-app.post("/api/admin/connect-gmail", async (req, res) => {
-  const brevoKey = (req.body.brevoApiKey || "").trim();
-  const appPassword = normalizeAppPassword(req.body.appPassword || "");
-
-  if (!brevoKey && !isValidAppPassword(appPassword)) {
-    return res.status(400).json({
-      needGmailSetup: true,
-      error: `Enter a valid 16-character Google App Password (received ${appPassword.length} characters after removing spaces) or configure BREVO_API_KEY.`
-    });
-  }
-
-  try {
-    await sendOtpEmail(appPassword, brevoKey);
-    if (isValidAppPassword(appPassword)) {
-      saveAppPasswordToEnv(appPassword);
-    }
-    return res.json({ success: true, gmailConnected: true, expiresInSeconds: 300 });
-  } catch (err) {
-    const info = classifyMailerError(err);
-    console.error("[Connect Mail Error]", info.detail);
-    return res.status(info.status).json({
-      needGmailSetup: info.needGmailSetup,
-      error: info.error
-    });
-  }
-});
-
-app.post("/api/admin/send-email-otp", async (req, res) => {
-  const email = (req.body.email || PERMANENT_ADMIN_EMAIL).trim().toLowerCase();
-  if (email !== PERMANENT_ADMIN_EMAIL) {
-    return res.status(403).json({ error: `Restricted to ${PERMANENT_ADMIN_EMAIL}` });
-  }
-
-  const brevoConfigured = Boolean(getBrevoApiKey());
-  const inlinePass = normalizeAppPassword(req.body.appPassword || "");
-  const appPass = isValidAppPassword(inlinePass) ? inlinePass : getAppPassword();
-
-  if (!brevoConfigured && !isValidAppPassword(appPass)) {
-    return res.status(400).json({
-      needGmailSetup: true,
-      error: "Add BREVO_API_KEY in Render Environment or paste a 16-character Gmail App Password to activate OTP delivery."
-    });
-  }
-
-  try {
-    await sendOtpEmail(appPass);
-    if (isValidAppPassword(inlinePass)) {
-      saveAppPasswordToEnv(inlinePass);
-    }
-    return res.json({ success: true, expiresInSeconds: 300 });
-  } catch (err) {
-    const info = classifyMailerError(err);
-    console.error("[Send OTP Error]", info.detail);
-    return res.status(info.status).json({
-      needGmailSetup: info.needGmailSetup,
-      error: info.error
-    });
-  }
-});
-
-app.post("/api/admin/verify-email-otp", (req, res) => {
-  const email = (req.body.email || PERMANENT_ADMIN_EMAIL).trim().toLowerCase();
-  const otp = (req.body.otp || "").trim();
-  if (email !== PERMANENT_ADMIN_EMAIL) return res.status(403).json({ error: "Unauthorized email." });
-
-  const record = emailOtpStore.get(email);
-  if (!record) return res.status(400).json({ error: "Click 'Send Gmail OTP' first." });
-  if (Date.now() > record.expiresAt) {
-    emailOtpStore.delete(email);
-    return res.status(400).json({ error: "OTP expired. Click 'Send Gmail OTP' again." });
-  }
-  if (record.otp !== otp) {
-    record.attempts += 1;
-    if (record.attempts >= 5) {
-      emailOtpStore.delete(email);
-      return res.status(429).json({ error: "Too many invalid attempts. Request a new OTP." });
-    }
-    return res.status(401).json({ error: "Incorrect 6-digit OTP." });
-  }
-
-  emailOtpStore.delete(email);
-  const token = crypto.randomBytes(32).toString("hex");
-  const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
-  adminSessions.set(token, { email, createdAt: Date.now(), expiresAt });
-
-  const db = loadDb();
-  addAudit(db, email, "ADMIN_LOGIN", "Admin unlocked console via OTP");
-  saveDb(db);
-  res.json({ success: true, token, email, expiresAt });
-});
-
-app.post("/api/admin/logout", (req, res) => {
-  const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
-  adminSessions.delete(token);
+app.post("/api/admin/auth/logout", (req, res) => {
+  const token = extractBearerToken(req);
+  if (token) revokedTokens.add(token);
   res.json({ success: true });
 });
 
-// =========================================================
-// INDIVIDUAL USER CREDENTIALS, GOOGLE AUTH & SESSIONS
-// =========================================================
-app.post("/api/frontend/users/register", (req, res) => {
-  const name = (req.body.name || "").trim();
-  const channelName = (req.body.channelName || name || "").trim();
-  const email = (req.body.email || "").trim().toLowerCase();
-  const password = String(req.body.password || "");
-  const isVip = Boolean(req.body.isVip);
-  const vipTier = isVip ? (req.body.vipTier || "Gold VIP").trim() : "";
-
-  if (!email) return res.status(400).json({ error: "Email address is required." });
-  if (password.length < 6) {
-    return res.status(400).json({ error: "Create a password of at least 6 characters for your account." });
+// ============================================================================
+// GOOGLE OAUTH VERIFICATION HELPER
+// ============================================================================
+async function verifyGoogleAccessToken(accessToken) {
+  if (!accessToken || typeof accessToken !== "string") {
+    throw new Error("Missing Google access token.");
   }
 
-  const db = loadDb();
-  const existing = db.users.find((u) => u.email === email);
-  if (existing) {
-    return res.status(409).json({
-      error: "An account with this email already exists. Switch to Login and enter your password."
-    });
+  if (GOOGLE_CLIENT_ID) {
+    const infoRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+    );
+    const info = await infoRes.json().catch(() => ({}));
+    if (!infoRes.ok || info.aud !== GOOGLE_CLIENT_ID) {
+      throw new Error("Google token client ID mismatch.");
+    }
   }
 
-  const derivedName = name || email.split("@")[0];
-  const user = {
-    id: "usr_" + crypto.randomBytes(4).toString("hex"),
-    name: derivedName,
-    channelName: channelName || derivedName,
-    email,
-    passwordHash: hashPassword(password),
-    authProvider: "password",
-    bio: "Creator on MONTUNE",
-    avatarUrl: "",
-    likedMediaIds: [],
-    settings: {
-      autoplay: true,
-      spatialSonic: true,
-      privateLikes: false
-    },
-    role: "creator",
-    isVip,
-    vipTier,
-    vipSince: isVip ? new Date().toISOString() : null,
-    strikes: 0,
-    suspended: false,
-    suspendedReason: "",
-    followers: 0,
-    createdAt: new Date().toISOString()
+  const profileRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+  const profile = await profileRes.json().catch(() => ({}));
+
+  if (!profileRes.ok || !profile.email) {
+    throw new Error(profile.error_description || "Unable to fetch Google account profile.");
+  }
+  if (profile.email_verified === false) {
+    throw new Error("Google account email is not verified.");
+  }
+
+  return {
+    email: String(profile.email).trim().toLowerCase(),
+    name: String(profile.name || profile.email.split("@")[0]).trim(),
+    picture: String(profile.picture || "").trim()
   };
+}
 
-  db.users.unshift(user);
-  addAudit(db, email, "USER_REGISTERED", `Created individual account "${user.channelName}"`);
-  saveDb(db);
-
-  const session = issueUserSession(user);
-  return res.json({
-    success: true,
-    token: session.token,
-    expiresAt: session.expiresAt,
-    user: sanitizeUser(user)
-  });
-});
-
-app.post("/api/frontend/users/login", (req, res) => {
-  const email = (req.body.email || "").trim().toLowerCase();
-  const password = String(req.body.password || "");
-
-  if (!email || !password) {
-    return res.status(400).json({ error: "Email address and password are required to login." });
-  }
-
-  const db = loadDb();
-  const user = db.users.find((u) => u.email === email);
-  if (!user || !verifyPassword(password, user.passwordHash)) {
-    return res.status(401).json({ error: "Invalid email or password." });
-  }
-
-  if (user.suspended) {
-    return res.status(403).json({
-      error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
-    });
-  }
-
-  user.likedMediaIds = user.likedMediaIds || [];
-  user.settings = user.settings || { autoplay: true, spatialSonic: true, privateLikes: false };
-
-  const session = issueUserSession(user);
-  addAudit(db, email, "USER_LOGIN", `Authenticated session for "${user.channelName}"`);
-  saveDb(db);
-
-  return res.json({
-    success: true,
-    token: session.token,
-    expiresAt: session.expiresAt,
-    user: sanitizeUser(user)
-  });
-});
-
-app.post("/api/frontend/users/google", async (req, res) => {
+// ============================================================================
+// USER AUTHENTICATION (GOOGLE OAUTH + MANUAL LOGIN / REGISTER)
+// ============================================================================
+app.post("/api/frontend/users/google-oauth", async (req, res) => {
   try {
-    const idToken = String(req.body.credential || req.body.idToken || "").trim();
-    const isVip = Boolean(req.body.isVip);
-    const vipTier = isVip ? (req.body.vipTier || "Gold VIP").trim() : "";
+    const accessToken = String(req.body.accessToken || "").trim();
+    const googleProfile = await verifyGoogleAccessToken(accessToken);
 
-    const googleProfile = await verifyGoogleIdToken(idToken);
     const db = loadDb();
-    let user = db.users.find((u) => u.email === googleProfile.email);
+    let user = db.users.find((u) => u.email.toLowerCase() === googleProfile.email);
 
     if (!user) {
       user = {
@@ -629,15 +511,11 @@ app.post("/api/frontend/users/google", async (req, res) => {
         bio: "Creator on MONTUNE",
         avatarUrl: googleProfile.picture || "",
         likedMediaIds: [],
-        settings: {
-          autoplay: true,
-          spatialSonic: true,
-          privateLikes: false
-        },
+        settings: { autoplay: true, spatialSonic: true, privateLikes: false },
         role: "creator",
-        isVip,
-        vipTier,
-        vipSince: isVip ? new Date().toISOString() : null,
+        isVip: false,
+        vipTier: "",
+        vipSince: null,
         strikes: 0,
         suspended: false,
         suspendedReason: "",
@@ -645,24 +523,13 @@ app.post("/api/frontend/users/google", async (req, res) => {
         createdAt: new Date().toISOString()
       };
       db.users.unshift(user);
-      addAudit(db, user.email, "USER_GOOGLE_REGISTERED", `Created account via Google for "${user.channelName}"`);
-    } else {
-      if (user.suspended) {
-        return res.status(403).json({
-          error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
-        });
-      }
-      if (!user.avatarUrl && googleProfile.picture) {
-        user.avatarUrl = googleProfile.picture;
-      }
-      if (isVip && !user.isVip) {
-        user.isVip = true;
-        user.vipTier = vipTier || "Gold VIP";
-        user.vipSince = user.vipSince || new Date().toISOString();
-      }
-      user.likedMediaIds = user.likedMediaIds || [];
-      user.settings = user.settings || { autoplay: true, spatialSonic: true, privateLikes: false };
-      addAudit(db, user.email, "USER_GOOGLE_LOGIN", `Authenticated via Google for "${user.channelName}"`);
+      addAudit(db, user.email, "USER_GOOGLE_SIGNUP", `Signed up via Google as "${user.channelName}"`);
+    } else if (user.suspended) {
+      return res.status(403).json({
+        error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
+      });
+    } else if (!user.avatarUrl && googleProfile.picture) {
+      user.avatarUrl = googleProfile.picture;
     }
 
     saveDb(db);
@@ -675,505 +542,714 @@ app.post("/api/frontend/users/google", async (req, res) => {
     });
   } catch (err) {
     return res.status(401).json({
-      error: err?.message || "Google sign-in verification failed."
+      error: err?.message || "Google sign-in failed."
     });
   }
 });
 
+app.post("/api/frontend/users/login", (req, res) => {
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+
+  if (!email || !password) {
+    return res.status(400).json({ error: "Email and password are required." });
+  }
+
+  const db = loadDb();
+  const user = db.users.find((u) => u.email.toLowerCase() === email);
+
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    return res.status(401).json({ error: "Invalid email or password." });
+  }
+
+  if (user.suspended) {
+    return res.status(403).json({
+      error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
+    });
+  }
+
+  const session = issueUserSession(user);
+  return res.json({
+    success: true,
+    token: session.token,
+    expiresAt: session.expiresAt,
+    user: sanitizeUser(user)
+  });
+});
+
+app.post("/api/frontend/users/register", (req, res) => {
+  const name = String(req.body.name || "").trim();
+  const channelName = String(req.body.channelName || name).trim();
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+
+  if (!name || !email || password.length < 6) {
+    return res.status(400).json({
+      error: "Name, email, and a password of at least 6 characters are required."
+    });
+  }
+
+  const db = loadDb();
+  const existing = db.users.find((u) => u.email.toLowerCase() === email);
+  if (existing) {
+    return res.status(409).json({
+      error: "An account with this email already exists. Switch to Manual Login."
+    });
+  }
+
+  const user = {
+    id: "usr_" + crypto.randomBytes(4).toString("hex"),
+    name,
+    channelName: channelName || name,
+    email,
+    passwordHash: hashPassword(password),
+    authProvider: "manual",
+    bio: "Creator on MONTUNE",
+    avatarUrl: "",
+    likedMediaIds: [],
+    settings: { autoplay: true, spatialSonic: true, privateLikes: false },
+    role: "creator",
+    isVip: false,
+    vipTier: "",
+    vipSince: null,
+    strikes: 0,
+    suspended: false,
+    suspendedReason: "",
+    followers: 0,
+    createdAt: new Date().toISOString()
+  };
+
+  db.users.unshift(user);
+  addAudit(db, user.email, "USER_REGISTER", `Registered manual account "${user.channelName}"`);
+  saveDb(db);
+
+  const session = issueUserSession(user);
+  return res.status(201).json({
+    success: true,
+    token: session.token,
+    expiresAt: session.expiresAt,
+    user: sanitizeUser(user)
+  });
+});
+
+app.get("/api/frontend/users/me", requireUserAuth, (req, res) => {
+  return res.json({ user: sanitizeUser(req.authUser) });
+});
+
 app.post("/api/frontend/users/logout", (req, res) => {
-  const session = getValidUserSession(req);
-  if (session) userSessions.delete(session.token);
+  const token = extractBearerToken(req);
+  if (token) revokedTokens.add(token);
   res.json({ success: true });
 });
 
-app.get("/api/frontend/users/me", requireUserSession, (req, res) => {
-  return res.json({ success: true, user: sanitizeUser(req.currentUser) });
-});
-
-app.post("/api/frontend/users/profile", requireUserSession, upload.single("avatarFile"), (req, res) => {
+app.post("/api/frontend/users/profile", requireUserAuth, upload.single("avatarFile"), (req, res) => {
   const db = loadDb();
-  const user = db.users.find((u) => u.email === req.currentUser.email);
-  if (!user) return res.status(404).json({ error: "Creator account not found." });
+  const user = db.users.find((u) => u.id === req.authUser.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
 
-  if (req.body.name) user.name = req.body.name.trim();
-  if (req.body.channelName) user.channelName = req.body.channelName.trim();
-  if (typeof req.body.bio === "string") user.bio = req.body.bio.trim();
-  if (typeof req.body.isVip !== "undefined") {
-    const nextVip = req.body.isVip === "true" || req.body.isVip === true;
-    user.isVip = nextVip;
-    if (nextVip && !user.vipTier) user.vipTier = "Gold VIP";
-    if (nextVip && !user.vipSince) user.vipSince = new Date().toISOString();
+  if (req.body.name !== undefined && String(req.body.name).trim()) {
+    user.name = String(req.body.name).trim();
+  }
+  if (req.body.channelName !== undefined && String(req.body.channelName).trim()) {
+    user.channelName = String(req.body.channelName).trim();
+  }
+  if (req.body.bio !== undefined) {
+    user.bio = String(req.body.bio).trim();
   }
 
   user.settings = {
-    autoplay: req.body.autoplay === "true" || req.body.autoplay === true,
-    spatialSonic: req.body.spatialSonic === "true" || req.body.spatialSonic === true,
-    privateLikes: req.body.privateLikes === "true" || req.body.privateLikes === true
+    autoplay:
+      req.body.autoplay !== undefined
+        ? req.body.autoplay === true || req.body.autoplay === "true"
+        : user.settings?.autoplay ?? true,
+    spatialSonic:
+      req.body.spatialSonic !== undefined
+        ? req.body.spatialSonic === true || req.body.spatialSonic === "true"
+        : user.settings?.spatialSonic ?? true,
+    privateLikes:
+      req.body.privateLikes !== undefined
+        ? req.body.privateLikes === true || req.body.privateLikes === "true"
+        : user.settings?.privateLikes ?? false
   };
 
+  if (req.body.isVip !== undefined) {
+    const wantsVip = req.body.isVip === true || req.body.isVip === "true";
+    user.isVip = wantsVip;
+    if (wantsVip && !user.vipTier) {
+      user.vipTier = "VIP CREATOR";
+      user.vipSince = user.vipSince || new Date().toISOString();
+    } else if (!wantsVip) {
+      user.vipTier = "";
+    }
+  }
+
   if (req.file) {
-    user.avatarUrl = `/uploads/avatars/${req.file.filename}`;
+    user.avatarUrl = `/uploads/${req.file.filename}`;
   }
 
   db.media.forEach((m) => {
     if (m.uploaderEmail === user.email) {
       m.channelName = user.channelName;
-      m.uploaderName = user.name;
     }
   });
 
-  addAudit(db, user.email, "PROFILE_UPDATED", `Updated profile/settings for "${user.channelName}"`);
+  addAudit(db, user.email, "USER_PROFILE_UPDATED", `Updated profile/settings for "${user.channelName}"`);
   saveDb(db);
-  res.json({ success: true, user: sanitizeUser(user) });
+
+  return res.json({ success: true, user: sanitizeUser(user) });
 });
 
-app.get("/api/frontend/feed", requireUserSession, (req, res) => {
+// ============================================================================
+// FRONTEND FEED, UPLOAD, LIKES & VIP DIRECTORY
+// ============================================================================
+app.get("/api/frontend/feed", requireUserAuth, (_req, res) => {
   const db = loadDb();
-  const suspendedEmails = new Set(db.users.filter((u) => u.suspended).map((u) => u.email));
-  res.json({
-    account: sanitizeUser(req.currentUser),
-    media: db.media.filter((m) => !suspendedEmails.has(m.uploaderEmail)),
-    creators: db.users.filter((u) => !suspendedEmails.has(u.email)).map(sanitizeUser)
-  });
+  const visibleMedia = db.media.filter((m) => !m.hiddenByAdmin);
+  const creators = db.users.map((u) => ({
+    id: u.id,
+    name: u.name,
+    channelName: u.channelName,
+    email: u.email,
+    avatarUrl: u.avatarUrl || "",
+    isVip: Boolean(u.isVip),
+    vipTier: u.vipTier || "",
+    strikes: Number(u.strikes || 0),
+    suspended: Boolean(u.suspended),
+    suspendedReason: u.suspendedReason || "",
+    followers: Number(u.followers || 0)
+  }));
+  res.json({ media: visibleMedia, creators });
 });
 
-app.post("/api/frontend/media", requireUserSession, upload.single("mediaFile"), (req, res) => {
-  const title = (req.body.title || "").trim();
-  const description = (req.body.description || "").trim();
-  const durationSeconds = Number(req.body.durationSeconds || 0);
-  const requestedType = (req.body.type || "auto").trim().toLowerCase();
-  let mediaUrl = (req.body.mediaUrl || "").trim();
-  let mimeType = "";
-
-  if (req.file) {
-    mediaUrl = `/uploads/media/${req.file.filename}`;
-    mimeType = req.file.mimetype || "";
-  }
-
-  if (!title) return res.status(400).json({ error: "Title is required." });
-  if (durationSeconds <= 0 || durationSeconds > 7200) {
-    return res.status(400).json({ error: "Duration must be between 1s and 7200s (2 hours)." });
-  }
-
+app.post("/api/frontend/media", requireUserAuth, upload.single("mediaFile"), (req, res) => {
   const db = loadDb();
-  const uploader = db.users.find((u) => u.email === req.currentUser.email);
-  if (!uploader) return res.status(404).json({ error: "Creator account not found." });
+  const user = db.users.find((u) => u.id === req.authUser.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
 
-  let type = "video";
-  if (requestedType === "music" || mimeType.startsWith("audio/")) type = "music";
-  else if (requestedType === "short" || durationSeconds < 90) type = "short";
-
-  const item = {
-    id: "med_" + crypto.randomBytes(4).toString("hex"),
-    title,
-    description,
-    type,
-    durationSeconds,
-    mediaUrl,
-    mimeType,
-    uploaderId: uploader.id,
-    uploaderName: uploader.name,
-    channelName: uploader.channelName,
-    uploaderEmail: uploader.email,
-    views: 0,
-    likes: 0,
-    createdAt: new Date().toISOString()
-  };
-
-  db.media.unshift(item);
-  addAudit(db, uploader.email, "MEDIA_UPLOADED", `${type.toUpperCase()}: "${title}"`);
-  saveDb(db);
-  res.json({ success: true, item });
-});
-
-app.post("/api/frontend/media/:id/like", requireUserSession, (req, res) => {
-  const db = loadDb();
-  const item = db.media.find((m) => m.id === req.params.id);
-  if (!item) return res.status(404).json({ error: "Media not found." });
-
-  const user = db.users.find((u) => u.email === req.currentUser.email);
-  let likedMediaIds = null;
-
-  if (user) {
-    user.likedMediaIds = user.likedMediaIds || [];
-    const idx = user.likedMediaIds.indexOf(item.id);
-    if (idx >= 0) {
-      user.likedMediaIds.splice(idx, 1);
-      item.likes = Math.max(0, (item.likes || 0) - 1);
-    } else {
-      user.likedMediaIds.push(item.id);
-      item.likes = (item.likes || 0) + 1;
-    }
-    likedMediaIds = user.likedMediaIds;
-  }
-
-  item.views = (item.views || 0) + 1;
-  saveDb(db);
-  res.json({ success: true, likes: item.likes, likedMediaIds });
-});
-
-app.delete("/api/media/:id", (req, res) => {
-  const db = loadDb();
-  const idx = db.media.findIndex((m) => m.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ error: "Media not found." });
-
-  const mediaItem = db.media[idx];
-  const adminSession = getValidAdminSession(req);
-  const userSession = getValidUserSession(req);
-
-  const isAdmin = Boolean(adminSession);
-  const isOriginalUploader = Boolean(userSession && userSession.email === mediaItem.uploaderEmail);
-
-  if (!isAdmin && !isOriginalUploader) {
+  if (user.suspended) {
     return res.status(403).json({
-      error: "Only the original uploader or the logged-in admin can remove this item."
+      error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
     });
   }
 
-  const [removed] = db.media.splice(idx, 1);
-  if (removed.mediaUrl && removed.mediaUrl.startsWith("/uploads/media/")) {
-    const diskPath = path.join(__dirname, removed.mediaUrl.replace(/^\//, ""));
-    if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
+  const title = String(req.body.title || "").trim();
+  const description = String(req.body.description || "").trim();
+  const rawType = String(req.body.type || "auto").trim().toLowerCase();
+  const durationSeconds = Number(req.body.durationSeconds || 30);
+
+  if (!title) return res.status(400).json({ error: "Title is required." });
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+    return res.status(400).json({ error: "Duration must be greater than 0 seconds." });
   }
-  addAudit(db, isAdmin ? adminSession.email : userSession.email, "MEDIA_REMOVED", `Removed "${removed.title}"`);
+  if (durationSeconds > 7200) {
+    return res.status(400).json({ error: "Video duration cannot exceed 2 hours (7200 seconds)." });
+  }
+
+  let resolvedType = rawType;
+  if (rawType === "auto") {
+    resolvedType = durationSeconds < 90 ? "short" : "video";
+  }
+  if (resolvedType === "short" && durationSeconds >= 90) {
+    return res.status(400).json({ error: "Pulse Shorts must be shorter than 90 seconds." });
+  }
+  if (!["video", "short", "music"].includes(resolvedType)) {
+    resolvedType = "video";
+  }
+
+  const newItem = {
+    id: "med_" + crypto.randomBytes(4).toString("hex"),
+    title,
+    description,
+    type: resolvedType,
+    durationSeconds,
+    mediaUrl: req.file ? `/uploads/${req.file.filename}` : "",
+    uploaderName: user.name,
+    channelName: user.channelName,
+    uploaderEmail: user.email,
+    views: 0,
+    likes: 0,
+    hiddenByAdmin: false,
+    createdAt: new Date().toISOString()
+  };
+
+  db.media.unshift(newItem);
+  addAudit(db, user.email, "MEDIA_PUBLISHED", `Published ${resolvedType} "${title}" (${durationSeconds}s)`);
   saveDb(db);
-  res.json({ success: true });
+
+  res.status(201).json({ success: true, media: newItem });
 });
 
-app.get("/api/vip/members", (req, res) => {
+app.post("/api/frontend/media/:id/like", requireUserAuth, (req, res) => {
+  const db = loadDb();
+  const item = db.media.find((m) => m.id === req.params.id);
+  if (!item) return res.status(404).json({ error: "Media item not found." });
+
+  const user = db.users.find((u) => u.id === req.authUser.id);
+  let likedMediaIds = Array.isArray(user?.likedMediaIds) ? [...user.likedMediaIds] : [];
+  const alreadyLiked = likedMediaIds.includes(item.id);
+
+  if (alreadyLiked) {
+    likedMediaIds = likedMediaIds.filter((id) => id !== item.id);
+    item.likes = Math.max(0, Number(item.likes || 0) - 1);
+  } else {
+    likedMediaIds.push(item.id);
+    item.likes = Number(item.likes || 0) + 1;
+  }
+
+  if (user) {
+    user.likedMediaIds = likedMediaIds;
+  }
+
+  saveDb(db);
+  res.json({
+    success: true,
+    likes: item.likes,
+    liked: !alreadyLiked,
+    likedMediaIds
+  });
+});
+
+app.get("/api/vip/members", requireUserAuth, (_req, res) => {
   const db = loadDb();
   const vipMembers = db.users
-    .filter((u) => u.isVip && !u.suspended)
+    .filter((u) => u.isVip)
     .map((u) => ({
       id: u.id,
       name: u.name,
       channelName: u.channelName,
-      avatarUrl: u.avatarUrl || "",
-      vipTier: u.vipTier || "Gold VIP",
+      email: u.email,
+      vipTier: u.vipTier || "VIP CREATOR",
       vipSince: u.vipSince || u.createdAt,
-      followers: u.followers || 0,
-      uploadsCount: db.media.filter((m) => m.uploaderEmail === u.email).length
+      suspended: Boolean(u.suspended),
+      uploadsCount: db.media.filter((m) => m.uploaderEmail === u.email && !m.hiddenByAdmin).length
     }));
   res.json({ vipMembers });
 });
 
-// =========================================================
-// LIVE STREAMING & GLOBAL WEBRTC SIGNALING
-// =========================================================
-const liveSignalingMap = new Map();
-
-function getOrCreateSignaling(streamId) {
-  if (!liveSignalingMap.has(streamId)) {
-    liveSignalingMap.set(streamId, {
-      hostOffer: null,
-      offerVersion: 0,
-      hostCandidates: [],
-      viewers: new Map()
-    });
-  }
-  return liveSignalingMap.get(streamId);
-}
-
-app.get("/api/frontend/live", requireUserSession, (req, res) => {
+// ============================================================================
+// LIVE STREAMS & WEBRTC SIGNALING ENDPOINTS
+// ============================================================================
+app.get("/api/frontend/live", requireUserAuth, (_req, res) => {
   const db = loadDb();
-  db.liveStreams = db.liveStreams || [];
-  const active = db.liveStreams.filter((s) => s.status === "live");
-  res.json({ streams: active });
+  const activeStreams = db.liveStreams
+    .filter((s) => s.status === "live")
+    .map((s) => {
+      const room = liveWebRtcRooms.get(s.id);
+      const viewerCount = room ? 1 + room.viewers.size : Number(s.viewers || 1);
+      return { ...s, viewers: viewerCount };
+    });
+  res.json({ streams: activeStreams });
 });
 
-app.post("/api/frontend/live/start", requireUserSession, (req, res) => {
-  const title = (req.body.title || "").trim();
-  const category = (req.body.category || "Live Broadcast").trim();
-  if (!title) {
-    return res.status(400).json({ error: "Stream title is required." });
+app.post("/api/frontend/live/start", requireUserAuth, (req, res) => {
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.authUser.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
+
+  if (user.suspended) {
+    return res.status(403).json({
+      error: `Channel "${user.channelName}" is suspended and cannot go live.`
+    });
   }
 
-  const db = loadDb();
-  const user = db.users.find((u) => u.email === req.currentUser.email);
-  if (!user) return res.status(404).json({ error: "Creator account not found." });
+  const title = String(req.body.title || `${user.channelName} Live Broadcast`).trim();
+  const category = String(req.body.category || "Live Broadcast").trim();
 
-  db.liveStreams = db.liveStreams || [];
-  db.liveStreams.forEach((s) => {
-    if (s.hostEmail === user.email && s.status === "live") {
-      s.status = "ended";
-      s.endedAt = new Date().toISOString();
-    }
-  });
-
+  const streamId = "live_" + crypto.randomBytes(4).toString("hex");
   const stream = {
-    id: "live_" + crypto.randomBytes(4).toString("hex"),
+    id: streamId,
     title,
     category,
     hostName: user.name,
     channelName: user.channelName,
     hostEmail: user.email,
-    hostAvatar: user.avatarUrl || "",
     isVip: Boolean(user.isVip),
+    status: "live",
     viewers: 1,
     likes: 0,
-    status: "live",
-    startedAt: new Date().toISOString(),
     chat: [
       {
-        id: "msg_welcome",
+        id: "msg_" + crypto.randomBytes(3).toString("hex"),
         author: "MONTUNE Live",
-        text: `${user.channelName} is now LIVE! Say hello in chat.`,
-        time: new Date().toISOString()
+        text: `${user.channelName} started "${title}"`,
+        createdAt: new Date().toISOString()
       }
-    ]
+    ],
+    startedAt: new Date().toISOString()
   };
 
+  liveWebRtcRooms.set(streamId, {
+    hostOffer: null,
+    offerVersion: 0,
+    hostCandidates: [],
+    viewers: new Map()
+  });
+
   db.liveStreams.unshift(stream);
-  addAudit(db, user.email, "LIVE_STARTED", `Started live broadcast: "${title}"`);
+  addAudit(db, user.email, "LIVE_STREAM_STARTED", `Started live stream "${title}" (${streamId})`);
   saveDb(db);
-  res.json({ success: true, stream });
+
+  res.status(201).json({ success: true, stream });
 });
 
-app.post("/api/frontend/live/:id/end", (req, res) => {
+app.post("/api/frontend/live/:id/signal/host-offer", requireUserAuth, (req, res) => {
+  const room = getOrCreateRoom(req.params.id);
+  room.hostOffer = req.body.offer;
+  room.offerVersion = (room.offerVersion || 0) + 1;
+  room.hostCandidates = [];
+  room.viewers.clear();
+  res.json({ success: true, offerVersion: room.offerVersion });
+});
+
+app.post("/api/frontend/live/:id/signal/host-to-viewer-candidate", requireUserAuth, (req, res) => {
+  const room = getOrCreateRoom(req.params.id);
+  const viewerId = String(req.body.viewerId || "");
+  if (viewerId && req.body.candidate) {
+    const vEntry = room.viewers.get(viewerId);
+    if (vEntry) {
+      vEntry.hostToViewerCandidates.push(req.body.candidate);
+    }
+  } else if (req.body.candidate) {
+    room.hostCandidates.push(req.body.candidate);
+  }
+  res.json({ success: true });
+});
+
+app.get("/api/frontend/live/:id/signal/host-poll", requireUserAuth, (req, res) => {
+  const room = getOrCreateRoom(req.params.id);
+  const viewersPayload = [];
+  for (const [viewerId, vEntry] of room.viewers.entries()) {
+    viewersPayload.push({
+      viewerId,
+      answer: vEntry.answer || null,
+      viewerCandidates: vEntry.viewerCandidates.splice(0, vEntry.viewerCandidates.length)
+    });
+  }
+  res.json({ viewers: viewersPayload });
+});
+
+app.post("/api/frontend/live/:id/signal/viewer-join", requireUserAuth, (req, res) => {
+  const room = getOrCreateRoom(req.params.id);
+  const viewerId = String(req.body.viewerId || "").trim();
+  if (!viewerId) return res.status(400).json({ error: "viewerId required" });
+
+  if (!room.viewers.has(viewerId)) {
+    room.viewers.set(viewerId, {
+      answer: null,
+      viewerCandidates: [],
+      hostToViewerCandidates: []
+    });
+  }
+
+  res.json({
+    success: true,
+    hostOffer: room.hostOffer,
+    offerVersion: room.offerVersion || 1,
+    hostCandidates: room.hostCandidates
+  });
+});
+
+app.post("/api/frontend/live/:id/signal/viewer-answer", requireUserAuth, (req, res) => {
+  const room = getOrCreateRoom(req.params.id);
+  const viewerId = String(req.body.viewerId || "").trim();
+  const vEntry = room.viewers.get(viewerId);
+  if (vEntry && req.body.answer) {
+    vEntry.answer = req.body.answer;
+  }
+  res.json({ success: true });
+});
+
+app.post("/api/frontend/live/:id/signal/viewer-candidate", requireUserAuth, (req, res) => {
+  const room = getOrCreateRoom(req.params.id);
+  const viewerId = String(req.body.viewerId || "").trim();
+  const vEntry = room.viewers.get(viewerId);
+  if (vEntry && req.body.candidate) {
+    vEntry.viewerCandidates.push(req.body.candidate);
+  }
+  res.json({ success: true });
+});
+
+app.get("/api/frontend/live/:id/signal/viewer-poll", requireUserAuth, (req, res) => {
+  const room = getOrCreateRoom(req.params.id);
+  const viewerId = String(req.query.viewerId || "").trim();
+  const vEntry = room.viewers.get(viewerId);
+  const candidates = vEntry
+    ? vEntry.hostToViewerCandidates.splice(0, vEntry.hostToViewerCandidates.length)
+    : [];
+  res.json({
+    candidates,
+    hostOffer: room.hostOffer,
+    offerVersion: room.offerVersion || 1,
+    hostCandidates: room.hostCandidates
+  });
+});
+
+app.post("/api/frontend/live/:id/react", requireUserAuth, (req, res) => {
   const db = loadDb();
-  db.liveStreams = db.liveStreams || [];
+  const stream = db.liveStreams.find((s) => s.id === req.params.id);
+  if (!stream) return res.status(404).json({ error: "Live stream not found." });
+  stream.likes = Number(stream.likes || 0) + 1;
+  saveDb(db);
+  res.json({ success: true, likes: stream.likes });
+});
+
+app.post("/api/frontend/live/:id/chat", requireUserAuth, (req, res) => {
+  const db = loadDb();
   const stream = db.liveStreams.find((s) => s.id === req.params.id);
   if (!stream) return res.status(404).json({ error: "Live stream not found." });
 
-  const adminSession = getValidAdminSession(req);
-  const userSession = getValidUserSession(req);
-  if (!adminSession && (!userSession || stream.hostEmail !== userSession.email)) {
-    return res.status(403).json({ error: "Only the broadcaster or admin can end this stream." });
+  const text = String(req.body.text || "").trim();
+  if (!text) return res.status(400).json({ error: "Message text cannot be empty." });
+
+  const author = req.authUser.channelName || req.authUser.name || "Creator";
+
+  stream.chat = Array.isArray(stream.chat) ? stream.chat : [];
+  stream.chat.push({
+    id: "msg_" + crypto.randomBytes(3).toString("hex"),
+    author,
+    text,
+    createdAt: new Date().toISOString()
+  });
+  if (stream.chat.length > 120) {
+    stream.chat = stream.chat.slice(-120);
+  }
+  saveDb(db);
+  res.json({ success: true, chat: stream.chat });
+});
+
+app.post("/api/frontend/live/:id/end", requireUserAuth, (req, res) => {
+  const db = loadDb();
+  const stream = db.liveStreams.find((s) => s.id === req.params.id);
+  if (!stream) return res.status(404).json({ error: "Live stream not found." });
+
+  if (stream.hostEmail !== req.authUser.email) {
+    return res.status(403).json({
+      error: "Only the stream host can end this broadcast."
+    });
   }
 
   stream.status = "ended";
   stream.endedAt = new Date().toISOString();
-  liveSignalingMap.delete(stream.id);
+  liveWebRtcRooms.delete(stream.id);
+  addAudit(db, req.authUser.email, "LIVE_STREAM_ENDED", `Ended live stream "${stream.title}"`);
+  saveDb(db);
+  res.json({ success: true });
+});
+
+// ============================================================================
+// ADMIN EXECUTIVE CONSOLE ENDPOINTS (PROTECTED BY GMAIL OTP TOKEN)
+// ============================================================================
+app.get("/api/admin/overview", requireAdminAuth, (_req, res) => {
+  const db = loadDb();
+  const totalViews = db.media.reduce((sum, m) => sum + Number(m.views || 0), 0);
+  const totalLikes = db.media.reduce((sum, m) => sum + Number(m.likes || 0), 0);
+  const vipCount = db.users.filter((u) => u.isVip).length;
+  const suspendedCount = db.users.filter((u) => u.suspended).length;
+  const activeLiveCount = db.liveStreams.filter((s) => s.status === "live").length;
+
+  res.json({
+    adminEmail: ADMIN_GMAIL_EMAIL,
+    stats: {
+      totalUsers: db.users.length,
+      totalMedia: db.media.length,
+      totalViews,
+      totalLikes,
+      vipCount,
+      suspendedCount,
+      activeLiveCount
+    },
+    users: db.users.map(sanitizeUser),
+    media: db.media,
+    liveStreams: db.liveStreams,
+    auditLogs: db.auditLogs
+  });
+});
+
+app.post("/api/admin/users/:id/strike", requireAdminAuth, (req, res) => {
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
+
+  const reason = String(req.body.reason || "Policy violation strike by Admin").trim();
+  user.strikes = Number(user.strikes || 0) + 1;
+  if (user.strikes >= 3) {
+    user.suspended = true;
+    user.suspendedReason = reason;
+  }
+
   addAudit(
     db,
-    adminSession ? adminSession.email : userSession.email,
-    "LIVE_ENDED",
-    `Ended live stream: "${stream.title}"`
+    ADMIN_GMAIL_EMAIL,
+    "ADMIN_STRIKE_ISSUED",
+    `Strike #${user.strikes} on "${user.channelName}" (${user.email}): ${reason}`
+  );
+  saveDb(db);
+  res.json({ success: true, user: sanitizeUser(user) });
+});
+
+app.post("/api/admin/users/:id/suspend", requireAdminAuth, (req, res) => {
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
+
+  const suspend = Boolean(req.body.suspend);
+  const reason = String(req.body.reason || "Suspended by Admin").trim();
+  user.suspended = suspend;
+  user.suspendedReason = suspend ? reason : "";
+  if (!suspend && user.strikes >= 3) {
+    user.strikes = 2;
+  }
+
+  addAudit(
+    db,
+    ADMIN_GMAIL_EMAIL,
+    suspend ? "ADMIN_CHANNEL_SUSPENDED" : "ADMIN_CHANNEL_RESTORED",
+    `${suspend ? "Suspended" : "Restored"} "${user.channelName}" (${user.email}) — ${reason}`
+  );
+  saveDb(db);
+  res.json({ success: true, user: sanitizeUser(user) });
+});
+
+app.post("/api/admin/users/:id/vip", requireAdminAuth, (req, res) => {
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
+
+  const isVip = Boolean(req.body.isVip);
+  const tier = String(req.body.vipTier || "VIP CREATOR").trim();
+  user.isVip = isVip;
+  user.vipTier = isVip ? tier : "";
+  if (isVip && !user.vipSince) {
+    user.vipSince = new Date().toISOString();
+  }
+
+  addAudit(
+    db,
+    ADMIN_GMAIL_EMAIL,
+    isVip ? "ADMIN_VIP_GRANTED" : "ADMIN_VIP_REVOKED",
+    `${isVip ? `Granted ${tier}` : "Revoked VIP"} for "${user.channelName}" (${user.email})`
+  );
+  saveDb(db);
+  res.json({ success: true, user: sanitizeUser(user) });
+});
+
+app.delete("/api/admin/users/:id", requireAdminAuth, (req, res) => {
+  const db = loadDb();
+  const idx = db.users.findIndex((u) => u.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: "User not found." });
+
+  const [removed] = db.users.splice(idx, 1);
+  addAudit(
+    db,
+    ADMIN_GMAIL_EMAIL,
+    "ADMIN_USER_REMOVED",
+    `Removed user "${removed.channelName}" (${removed.email})`
   );
   saveDb(db);
   res.json({ success: true });
 });
 
-app.post("/api/frontend/live/:id/chat", requireUserSession, (req, res) => {
+app.post("/api/admin/media/:id/visibility", requireAdminAuth, (req, res) => {
   const db = loadDb();
-  db.liveStreams = db.liveStreams || [];
-  const stream = db.liveStreams.find((s) => s.id === req.params.id && s.status === "live");
-  if (!stream) return res.status(404).json({ error: "Stream is offline." });
+  const item = db.media.find((m) => m.id === req.params.id);
+  if (!item) return res.status(404).json({ error: "Media item not found." });
 
-  const author = (req.currentUser?.channelName || req.currentUser.email.split("@")[0]).slice(0, 40);
-  const text = (req.body.text || "").trim().slice(0, 240);
-  if (!text) return res.status(400).json({ error: "Message cannot be empty." });
-
-  const msg = {
-    id: "msg_" + crypto.randomBytes(3).toString("hex"),
-    author,
-    text,
-    time: new Date().toISOString()
-  };
-  stream.chat.push(msg);
-  if (stream.chat.length > 100) stream.chat.shift();
+  item.hiddenByAdmin = Boolean(req.body.hidden);
+  addAudit(
+    db,
+    ADMIN_GMAIL_EMAIL,
+    item.hiddenByAdmin ? "ADMIN_MEDIA_HIDDEN" : "ADMIN_MEDIA_RESTORED",
+    `${item.hiddenByAdmin ? "Hid" : "Restored"} "${item.title}"`
+  );
   saveDb(db);
-  res.json({ success: true, chat: stream.chat });
+  res.json({ success: true, media: item });
 });
 
-app.post("/api/frontend/live/:id/react", requireUserSession, (req, res) => {
+app.delete("/api/media/:id", requireUserAuth, (req, res) => {
   const db = loadDb();
-  db.liveStreams = db.liveStreams || [];
-  const stream = db.liveStreams.find((s) => s.id === req.params.id && s.status === "live");
-  if (!stream) return res.status(404).json({ error: "Stream is offline." });
+  const idx = db.media.findIndex((m) => m.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: "Media item not found." });
 
-  stream.likes = (stream.likes || 0) + 1;
-  saveDb(db);
-  res.json({ success: true, likes: stream.likes });
-});
-
-app.post("/api/frontend/live/:id/signal/host-offer", requireUserSession, (req, res) => {
-  const db = loadDb();
-  const stream = (db.liveStreams || []).find((s) => s.id === req.params.id && s.status === "live");
-  if (!stream) return res.status(404).json({ error: "Live stream not found." });
-  if (stream.hostEmail !== req.currentUser.email) {
-    return res.status(403).json({ error: "Only the stream host can publish an offer." });
+  const item = db.media[idx];
+  if (item.uploaderEmail !== req.authUser.email) {
+    return res.status(403).json({
+      error: "Only the original uploader can remove this release."
+    });
   }
-  const sig = getOrCreateSignaling(stream.id);
-  sig.hostOffer = req.body.offer || null;
-  sig.offerVersion += 1;
-  sig.hostCandidates = [];
-  res.json({ success: true, offerVersion: sig.offerVersion });
-});
 
-app.post("/api/frontend/live/:id/signal/host-candidate", requireUserSession, (req, res) => {
-  const sig = getOrCreateSignaling(req.params.id);
-  if (req.body.candidate) sig.hostCandidates.push(req.body.candidate);
-  res.json({ success: true });
-});
-
-app.post("/api/frontend/live/:id/signal/viewer-join", requireUserSession, (req, res) => {
-  const db = loadDb();
-  const stream = (db.liveStreams || []).find((s) => s.id === req.params.id && s.status === "live");
-  if (!stream) return res.status(404).json({ error: "Live stream is offline." });
-
-  const viewerId = (req.body.viewerId || "").trim() || "vw_" + crypto.randomBytes(4).toString("hex");
-  const sig = getOrCreateSignaling(stream.id);
-  if (!sig.viewers.has(viewerId)) {
-    sig.viewers.set(viewerId, { answer: null, toViewerCandidates: [], viewerCandidates: [] });
-    stream.viewers = Math.max(1, (stream.viewers || 1) + 1);
-    saveDb(db);
-  }
-  res.json({
-    success: true,
-    viewerId,
-    hostOffer: sig.hostOffer,
-    offerVersion: sig.offerVersion,
-    hostCandidates: sig.hostCandidates
-  });
-});
-
-app.post("/api/frontend/live/:id/signal/viewer-answer", requireUserSession, (req, res) => {
-  const viewerId = (req.body.viewerId || "").trim();
-  if (!viewerId) return res.status(400).json({ error: "viewerId required." });
-  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
-  if (!vEntry) return res.status(404).json({ error: "Viewer session not found." });
-  vEntry.answer = req.body.answer || null;
-  res.json({ success: true });
-});
-
-app.post("/api/frontend/live/:id/signal/viewer-candidate", requireUserSession, (req, res) => {
-  const viewerId = (req.body.viewerId || "").trim();
-  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
-  if (vEntry && req.body.candidate) vEntry.viewerCandidates.push(req.body.candidate);
-  res.json({ success: true });
-});
-
-app.get("/api/frontend/live/:id/signal/host-poll", requireUserSession, (req, res) => {
-  const sig = getOrCreateSignaling(req.params.id);
-  const viewerAnswers = [];
-  for (const [viewerId, entry] of sig.viewers.entries()) {
-    if (entry.answer || entry.viewerCandidates.length) {
-      viewerAnswers.push({
-        viewerId,
-        answer: entry.answer,
-        viewerCandidates: entry.viewerCandidates.splice(0, entry.viewerCandidates.length)
-      });
-      if (entry.answer) entry.answer = null;
+  db.media.splice(idx, 1);
+  if (item.mediaUrl && item.mediaUrl.startsWith("/uploads/")) {
+    const filePath = path.join(UPLOAD_DIR, path.basename(item.mediaUrl));
+    if (fs.existsSync(filePath)) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch (_) {}
     }
   }
-  res.json({ success: true, viewers: viewerAnswers });
-});
 
-app.post("/api/frontend/live/:id/signal/host-to-viewer-candidate", requireUserSession, (req, res) => {
-  const viewerId = (req.body.viewerId || "").trim();
-  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
-  if (vEntry && req.body.candidate) vEntry.toViewerCandidates.push(req.body.candidate);
+  addAudit(db, req.authUser.email, "MEDIA_DELETED_BY_OWNER", `Removed "${item.title}"`);
+  saveDb(db);
   res.json({ success: true });
 });
 
-app.get("/api/frontend/live/:id/signal/viewer-poll", requireUserSession, (req, res) => {
-  const viewerId = (req.query.viewerId || "").trim();
-  const sig = getOrCreateSignaling(req.params.id);
-  const vEntry = sig.viewers.get(viewerId);
-  if (!vEntry) return res.json({ success: true, candidates: [] });
-  const candidates = vEntry.toViewerCandidates.splice(0, vEntry.toViewerCandidates.length);
-  res.json({
-    success: true,
-    hostOffer: sig.hostOffer,
-    offerVersion: sig.offerVersion,
-    hostCandidates: sig.hostCandidates,
-    candidates
-  });
-});
-
-// Admin-Only Endpoints
-app.get("/api/admin/overview", requireAdmin, (req, res) => {
+app.delete("/api/admin/media/:id", requireAdminAuth, (req, res) => {
   const db = loadDb();
-  res.json({
-    metrics: {
-      registeredUsers: db.users.length,
-      totalMedia: db.media.length,
-      videos: db.media.filter((m) => m.type === "video").length,
-      shorts: db.media.filter((m) => m.type === "short").length,
-      music: db.media.filter((m) => m.type === "music").length,
-      vipCount: db.users.filter((u) => u.isVip).length,
-      suspendedCount: db.users.filter((u) => u.suspended).length
-    },
-    users: db.users.map(sanitizeUser),
-    media: db.media,
-    auditLogs: db.auditLogs
-  });
-});
+  const idx = db.media.findIndex((m) => m.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: "Media item not found." });
 
-app.get("/api/admin/users/search", requireAdmin, (req, res) => {
-  const q = (req.query.q || "").trim().toLowerCase();
-  const db = loadDb();
-  const pool = db.users.map(sanitizeUser);
-  if (!q) return res.json({ users: pool });
-  const users = pool.filter((u) => {
-    const status = u.suspended ? "suspended" : "active";
-    const vip = u.isVip ? `vip ${(u.vipTier || "").toLowerCase()}` : "standard";
-    return (
-      u.id.toLowerCase().includes(q) ||
-      u.name.toLowerCase().includes(q) ||
-      (u.channelName || "").toLowerCase().includes(q) ||
-      u.email.toLowerCase().includes(q) ||
-      status.includes(q) ||
-      vip.includes(q)
-    );
-  });
-  res.json({ users });
-});
-
-app.post("/api/admin/users/:id/strike", requireAdmin, (req, res) => {
-  const reason = (req.body.reason || "Policy Violation Strike").trim();
-  const db = loadDb();
-  const user = db.users.find((u) => u.id === req.params.id);
-  if (!user) return res.status(404).json({ error: "User not found." });
-  if (user.email === PERMANENT_ADMIN_EMAIL) {
-    return res.status(400).json({ error: "Cannot strike the permanent owner account." });
+  const [removed] = db.media.splice(idx, 1);
+  if (removed.mediaUrl && removed.mediaUrl.startsWith("/uploads/")) {
+    const filePath = path.join(UPLOAD_DIR, path.basename(removed.mediaUrl));
+    if (fs.existsSync(filePath)) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch (_) {}
+    }
   }
 
-  user.strikes = (user.strikes || 0) + 1;
-  user.suspended = true;
-  user.suspendedReason = reason;
-
-  addAudit(db, req.admin.email, "CHANNEL_STRIKE_SUSPENDED", `Strike #${user.strikes} -> Suspended "${user.channelName}"`);
+  addAudit(db, ADMIN_GMAIL_EMAIL, "ADMIN_MEDIA_DELETED", `Permanently deleted "${removed.title}"`);
   saveDb(db);
-  res.json({ success: true, user: sanitizeUser(user) });
+  res.json({ success: true });
 });
 
-app.post("/api/admin/users/:id/unsuspend", requireAdmin, (req, res) => {
+app.post("/api/admin/live/:id/terminate", requireAdminAuth, (req, res) => {
   const db = loadDb();
-  const user = db.users.find((u) => u.id === req.params.id);
-  if (!user) return res.status(404).json({ error: "User not found." });
-  user.suspended = false;
-  user.suspendedReason = "";
-  addAudit(db, req.admin.email, "CHANNEL_UNSUSPENDED", `Reinstated "${user.channelName}"`);
+  const stream = db.liveStreams.find((s) => s.id === req.params.id);
+  if (!stream) return res.status(404).json({ error: "Live stream not found." });
+
+  stream.status = "terminated";
+  stream.endedAt = new Date().toISOString();
+  liveWebRtcRooms.delete(stream.id);
+  addAudit(db, ADMIN_GMAIL_EMAIL, "ADMIN_LIVE_TERMINATED", `Terminated live stream "${stream.title}"`);
   saveDb(db);
-  res.json({ success: true, user: sanitizeUser(user) });
+  res.json({ success: true });
 });
 
-app.post("/api/admin/users/:id/vip", requireAdmin, (req, res) => {
-  const isVip = Boolean(req.body.isVip);
-  const db = loadDb();
-  const user = db.users.find((u) => u.id === req.params.id);
-  if (!user) return res.status(404).json({ error: "User not found." });
-  user.isVip = isVip;
-  user.vipTier = isVip ? (req.body.vipTier || "Diamond VIP") : "";
-  if (isVip && !user.vipSince) user.vipSince = new Date().toISOString();
-  addAudit(db, req.admin.email, isVip ? "VIP_GRANTED" : "VIP_REVOKED", `${user.channelName}`);
-  saveDb(db);
-  res.json({ success: true, user: sanitizeUser(user) });
-});
-
-app.get(["/", "/admin"], (req, res) => res.sendFile(path.join(__dirname, "admin.html")));
-app.get(["/vip", "/vip-members"], (req, res) => res.sendFile(path.join(__dirname, "vip.html")));
-app.get(["/frontend", "/frontend/"], (req, res) => {
-  if (fs.existsSync(path.join(FRONTEND_DIR, "index.html"))) {
-    return res.sendFile(path.join(FRONTEND_DIR, "index.html"));
+app.get("/", (_req, res) => {
+  const adminHtml = path.join(ROOT_DIR, "index.html");
+  if (fs.existsSync(adminHtml)) {
+    return res.sendFile(adminHtml);
   }
-  res.status(404).send("Frontend index.html not found.");
+  const altAdminHtml = path.join(ROOT_DIR, "..", "index.html");
+  if (fs.existsSync(altAdminHtml)) {
+    return res.sendFile(altAdminHtml);
+  }
+  res.status(200).send("MONTUNE Backend Server is running.");
+});
+
+// Return JSON 404 for unmatched /api/* routes instead of HTML
+app.use("/api", (req, res) => {
+  res.status(404).json({ error: `API route not found: ${req.method} ${req.originalUrl}` });
+});
+
+app.use((err, _req, res, _next) => {
+  if (err && err.code === "LIMIT_FILE_SIZE") {
+    return res.status(413).json({ error: "File exceeds the 2 GB upload limit." });
+  }
+  res.status(500).json({ error: err?.message || "Internal server error." });
 });
 
 app.listen(PORT, () => {
-  console.log(`MONTUNE Backend Console : http://localhost:${PORT}/admin`);
-  console.log(`MONTUNE VIP Lounge      : http://localhost:${PORT}/vip`);
-  console.log(`MONTUNE Frontend        : http://localhost:${PORT}/frontend`);
+  console.log(`MONTUNE Backend Server running on http://localhost:${PORT}`);
+  console.log(`Permanent Gmail OTP Admin Target: ${ADMIN_GMAIL_EMAIL}`);
 });
