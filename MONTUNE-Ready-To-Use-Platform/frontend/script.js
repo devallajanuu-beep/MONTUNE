@@ -45,9 +45,10 @@ let viewerPollTimer = null;
 let activeViewerId = null;
 let appliedOfferVersion = 0;
 
-// Web Audio state for UI tap feedback
+// Web Audio & Google OAuth state
 let montuneAudioCtx = null;
-let googleIdentityInitialized = false;
+let googleTokenClient = null;
+let activeGoogleStatusEl = null;
 
 function esc(str) {
   return String(str ?? "")
@@ -208,7 +209,7 @@ function setWorkspaceLocked(locked) {
   if (mainStage) mainStage.classList.toggle("locked-blur", locked);
   if (navRail) navRail.classList.toggle("locked-blur", locked);
   if (locked) {
-    initGoogleSignInButtons();
+    initKeepUsingGoogle();
   }
 }
 
@@ -250,40 +251,12 @@ function toggleFollow(email) {
 function openModal(id) {
   document.getElementById(id)?.classList.remove("hidden");
   if (id === "accountModal") {
-    initGoogleSignInButtons();
+    initKeepUsingGoogle();
   }
 }
 
 function closeModal(id) {
   document.getElementById(id)?.classList.add("hidden");
-}
-
-function switchGateTab(mode) {
-  const isLogin = mode !== "register";
-  document.getElementById("gateTabLogin")?.classList.toggle("active", isLogin);
-  document.getElementById("gateTabRegister")?.classList.toggle("active", !isLogin);
-  document.getElementById("gateLoginForm")?.classList.toggle("hidden", !isLogin);
-  document.getElementById("gateRegisterForm")?.classList.toggle("hidden", isLogin);
-  document.getElementById("gateHeading").textContent = isLogin
-    ? "Sign In to Your MONTUNE Account"
-    : "Create Your Individual MONTUNE Page";
-  initGoogleSignInButtons();
-}
-
-function setAuthModalTab(mode) {
-  const isLogin = mode !== "register";
-  const titleEl = document.getElementById("accountModalTitle");
-  const loginTab = document.getElementById("authTabLogin");
-  const regTab = document.getElementById("authTabRegister");
-  const loginForm = document.getElementById("loginForm");
-  const regForm = document.getElementById("accountForm");
-
-  if (titleEl) titleEl.textContent = isLogin ? "Login to MONTUNE" : "Create MONTUNE Account";
-  if (loginTab) loginTab.classList.toggle("active", isLogin);
-  if (regTab) regTab.classList.toggle("active", !isLogin);
-  if (loginForm) loginForm.classList.toggle("hidden", !isLogin);
-  if (regForm) regForm.classList.toggle("hidden", isLogin);
-  initGoogleSignInButtons();
 }
 
 async function completeAuthenticatedSession(token, user) {
@@ -301,84 +274,104 @@ async function completeAuthenticatedSession(token, user) {
   }
 }
 
-async function handleGoogleCredentialResponse(response) {
-  if (!response || !response.credential) return;
-  const regVipChecked = Boolean(
-    document.getElementById("gateRegVip")?.checked ||
-      document.getElementById("accVip")?.checked
-  );
+function ensureGoogleTokenClient() {
+  if (googleTokenClient) return googleTokenClient;
+  if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.startsWith("YOUR_GOOGLE_CLIENT_ID")) {
+    return null;
+  }
+  if (!window.google?.accounts?.oauth2) return null;
 
-  const errorTargets = [
-    document.getElementById("gateLoginError"),
-    document.getElementById("gateRegError"),
-    document.getElementById("loginError"),
-    document.getElementById("accError")
-  ];
-  errorTargets.forEach((el) => {
-    if (el) el.textContent = "";
+  googleTokenClient = window.google.accounts.oauth2.initTokenClient({
+    client_id: GOOGLE_CLIENT_ID,
+    scope: "openid email profile",
+    prompt: "select_account",
+    callback: async (tokenResponse) => {
+      const statusEl = activeGoogleStatusEl || document.getElementById("googleAuthStatus");
+      if (!tokenResponse || !tokenResponse.access_token) {
+        if (statusEl) statusEl.textContent = "Google sign-in was cancelled.";
+        return;
+      }
+
+      try {
+        if (statusEl) statusEl.textContent = "Signing in with Google...";
+        const res = await fetch(`${API_BASE}/api/frontend/users/google-oauth`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accessToken: tokenResponse.access_token
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.user || !data.token) {
+          if (statusEl) statusEl.textContent = data.error || "Google authentication failed.";
+          return;
+        }
+
+        if (statusEl) statusEl.textContent = "";
+        await completeAuthenticatedSession(data.token, data.user);
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err?.message || "Network error during Google sign-in.";
+      }
+    }
   });
 
-  try {
-    const res = await fetch(`${API_BASE}/api/frontend/users/google`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        credential: response.credential,
-        isVip: regVipChecked,
-        vipTier: "Gold VIP"
-      })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.user || !data.token) {
-      const msg = data.error || "Google sign-in failed.";
-      errorTargets.forEach((el) => {
-        if (el) el.textContent = msg;
-      });
-      return;
-    }
-
-    await completeAuthenticatedSession(data.token, data.user);
-  } catch (err) {
-    const msg = err?.message || "Network error during Google sign-in.";
-    errorTargets.forEach((el) => {
-      if (el) el.textContent = msg;
-    });
-  }
+  return googleTokenClient;
 }
 
-function initGoogleSignInButtons() {
-  const containers = Array.from(
-    document.querySelectorAll("#googleSignInBtn, .google-signin-slot")
-  );
-  if (!containers.length) return;
+function triggerGoogleAccountChooser(statusElementId) {
+  const statusEl = document.getElementById(statusElementId);
+  activeGoogleStatusEl = statusEl || document.getElementById("googleAuthStatus");
+  if (activeGoogleStatusEl) activeGoogleStatusEl.textContent = "";
 
   if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.startsWith("YOUR_GOOGLE_CLIENT_ID")) {
-    containers.forEach((el) => {
-      el.innerHTML =
-        '<div class="muted" style="font-size:12px;text-align:center;">Set <code>GOOGLE_CLIENT_ID</code> in <code>frontend/script.js</code> and Render env to enable Google Sign-In.</div>';
-    });
+    if (activeGoogleStatusEl) {
+      activeGoogleStatusEl.textContent =
+        "Set GOOGLE_CLIENT_ID in frontend/script.js and Render env to enable Google Sign-In.";
+    }
     return;
   }
 
-  if (!window.google?.accounts?.id) return;
-
-  if (!googleIdentityInitialized) {
-    window.google.accounts.id.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: handleGoogleCredentialResponse
-    });
-    googleIdentityInitialized = true;
+  const client = ensureGoogleTokenClient();
+  if (!client) {
+    if (activeGoogleStatusEl) {
+      activeGoogleStatusEl.textContent = "Loading Google account chooser...";
+    }
+    setTimeout(() => {
+      const retryClient = ensureGoogleTokenClient();
+      if (retryClient) {
+        retryClient.requestAccessToken({ prompt: "select_account" });
+      } else if (activeGoogleStatusEl) {
+        activeGoogleStatusEl.textContent =
+          "Could not load Google Sign-In. Check network/adblockers and authorized origins.";
+      }
+    }, 500);
+    return;
   }
 
-  containers.forEach((container) => {
-    container.innerHTML = "";
-    window.google.accounts.id.renderButton(container, {
-      theme: "filled_black",
-      size: "large",
-      text: "continue_with",
-      width: 320
-    });
-  });
+  client.requestAccessToken({ prompt: "select_account" });
+}
+
+function initKeepUsingGoogle() {
+  ensureGoogleTokenClient();
+  const gateBtn = document.getElementById("keepUsingGoogleBtn");
+  const modalBtn = document.getElementById("modalKeepUsingGoogleBtn");
+  const statusEl = document.getElementById("googleAuthStatus");
+
+  if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.startsWith("YOUR_GOOGLE_CLIENT_ID")) {
+    if (statusEl) {
+      statusEl.textContent =
+        "Set GOOGLE_CLIENT_ID in frontend/script.js and Render env to enable Google Sign-In.";
+    }
+  } else if (statusEl) {
+    statusEl.textContent = "";
+  }
+
+  if (gateBtn) {
+    gateBtn.onclick = () => triggerGoogleAccountChooser("googleAuthStatus");
+  }
+  if (modalBtn) {
+    modalBtn.onclick = () => triggerGoogleAccountChooser("modalGoogleAuthStatus");
+  }
 }
 
 function openProfileOrAuth() {
@@ -620,7 +613,7 @@ function renderStudio() {
   if (!user || !getAuthToken()) {
     box.innerHTML = `
       <h2 style="margin:0 0 8px;">Creator Profile &amp; Channel Settings</h2>
-      <p class="muted" style="margin-bottom:14px;">Sign in with your individual account credentials to view and edit your MONTUNE page.</p>
+      <p class="muted" style="margin-bottom:14px;">Sign in with your Google account to view and edit your MONTUNE page.</p>
       <button type="button" class="btn-gold-pill" onclick="setWorkspaceLocked(true)">Sign In</button>`;
     return;
   }
@@ -1155,7 +1148,7 @@ document.addEventListener(
   "pointerdown",
   (e) => {
     const target = e.target.closest(
-      "button, .rail-btn, .f-pill, .btn-glass, .btn-gold-pill, .btn-live-pill"
+      "button, .rail-btn, .f-pill, .btn-glass, .btn-gold-pill, .btn-live-pill, .keep-google-btn"
     );
     if (!target) return;
     if (target.id?.toLowerCase().includes("live") || target.classList.contains("btn-live-pill")) {
@@ -1169,67 +1162,6 @@ document.addEventListener(
   { passive: true }
 );
 
-document.getElementById("gateTabLogin")?.addEventListener("click", () => switchGateTab("login"));
-document.getElementById("gateTabRegister")?.addEventListener("click", () => switchGateTab("register"));
-
-document.getElementById("gateLoginForm")?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const errEl = document.getElementById("gateLoginError");
-  errEl.textContent = "";
-
-  const email = (document.getElementById("gateLoginEmail").value || "").trim().toLowerCase();
-  const password = document.getElementById("gateLoginPassword").value || "";
-
-  try {
-    const res = await fetch(`${API_BASE}/api/frontend/users/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.user || !data.token) {
-      errEl.textContent = data.error || "Invalid email or password.";
-      return;
-    }
-
-    document.getElementById("gateLoginForm").reset();
-    await completeAuthenticatedSession(data.token, data.user);
-  } catch (err) {
-    errEl.textContent = err?.message || "Unable to sign in right now.";
-  }
-});
-
-document.getElementById("gateRegisterForm")?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const errEl = document.getElementById("gateRegError");
-  errEl.textContent = "";
-
-  try {
-    const res = await fetch(`${API_BASE}/api/frontend/users/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: document.getElementById("gateRegName").value.trim(),
-        channelName: document.getElementById("gateRegChannel").value.trim(),
-        email: document.getElementById("gateRegEmail").value.trim().toLowerCase(),
-        password: document.getElementById("gateRegPassword").value,
-        isVip: document.getElementById("gateRegVip").checked,
-        vipTier: "Gold VIP"
-      })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.user || !data.token) {
-      errEl.textContent = data.error || "Could not create account.";
-      return;
-    }
-
-    document.getElementById("gateRegisterForm").reset();
-    await completeAuthenticatedSession(data.token, data.user);
-  } catch (err) {
-    errEl.textContent = err?.message || "Unable to create account right now.";
-  }
-});
-
 async function lockAndLogout() {
   await fetch(`${API_BASE}/api/frontend/users/logout`, {
     method: "POST",
@@ -1241,7 +1173,6 @@ async function lockAndLogout() {
   updateAccountHeader();
   closeModal("profileSettingsModal");
   setWorkspaceLocked(true);
-  switchGateTab("login");
 }
 
 document.getElementById("logoutCreatorBtn")?.addEventListener("click", lockAndLogout);
@@ -1265,62 +1196,6 @@ document.getElementById("pubFile").addEventListener("change", (e) => {
     URL.revokeObjectURL(url);
   };
   probe.src = url;
-});
-
-document.getElementById("loginForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const errEl = document.getElementById("loginError");
-  errEl.textContent = "";
-
-  const email = (document.getElementById("loginEmail").value || "").trim().toLowerCase();
-  const password = document.getElementById("loginPassword").value || "";
-  if (!email || !password) {
-    errEl.textContent = "Please enter both your email address and password.";
-    return;
-  }
-
-  try {
-    const res = await fetch(`${API_BASE}/api/frontend/users/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.user || !data.token) {
-      errEl.textContent = data.error || "Invalid email or password.";
-      return;
-    }
-    document.getElementById("loginForm").reset();
-    await completeAuthenticatedSession(data.token, data.user);
-  } catch (err) {
-    errEl.textContent = err?.message || "Network error during login.";
-  }
-});
-
-document.getElementById("accountForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const err = document.getElementById("accError");
-  err.textContent = "";
-
-  const res = await fetch(`${API_BASE}/api/frontend/users/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      name: document.getElementById("accName").value.trim(),
-      channelName: document.getElementById("accChannel").value.trim(),
-      email: document.getElementById("accEmail").value.trim().toLowerCase(),
-      password: document.getElementById("accPassword").value,
-      isVip: document.getElementById("accVip").checked,
-      vipTier: "Gold VIP"
-    })
-  });
-  const data = await res.json();
-  if (!res.ok || !data.user || !data.token) {
-    err.textContent = data.error || "Account creation failed.";
-    return;
-  }
-  document.getElementById("accountForm").reset();
-  await completeAuthenticatedSession(data.token, data.user);
 });
 
 document.getElementById("settingsAvatarInput").addEventListener("change", (e) => {
@@ -1737,8 +1612,6 @@ document.getElementById("themeToggleBtn")?.addEventListener("click", () => {
   applyThemeMode(current === "dark" ? "bright" : "dark");
 });
 
-document.getElementById("authTabLogin")?.addEventListener("click", () => setAuthModalTab("login"));
-document.getElementById("authTabRegister")?.addEventListener("click", () => setAuthModalTab("register"));
 document.getElementById("accountTriggerBtn").addEventListener("click", openProfileOrAuth);
 document.getElementById("topGoLiveBtn")?.addEventListener("click", openGoLiveFlow);
 document.getElementById("heroGoLiveBtn")?.addEventListener("click", openGoLiveFlow);
@@ -1771,7 +1644,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 window.addEventListener("load", () => {
-  initGoogleSignInButtons();
+  initKeepUsingGoogle();
 });
 
 let savedTheme = "dark";

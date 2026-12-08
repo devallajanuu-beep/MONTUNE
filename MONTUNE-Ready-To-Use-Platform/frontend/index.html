@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONTUNE — Cinema, Pulse Shorts, Spatial Audio & VIP Creators</title>
+  <title>MONTUNE — Cinema, Pulse Shorts, Spatial Audio &amp; VIP Creators</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -56,18 +56,18 @@
         <div class="hero-stage">
           <div class="hero-copy">
             <span class="eyebrow">INDIVIDUAL CREATOR WORKSPACE</span>
-            <h1>Your MONTUNE Page, Cinema, Pulse & Sonic</h1>
-            <p>Sign in with your individual account, customize your profile photo and settings, and publish long-form videos (up to 2 hours), Pulse Shorts (< 90s), or Sonic tracks.</p>
+            <h1>Your MONTUNE Page, Cinema, Pulse &amp; Sonic</h1>
+            <p>Sign in with your Google account, customize your profile photo and settings, and publish long-form videos (up to 2 hours), Pulse Shorts (&lt; 90s), or Sonic tracks.</p>
             <div class="hero-cta-row">
               <button type="button" class="btn-gold-pill" id="heroUploadBtn">Upload Video / Short / Audio</button>
               <button type="button" class="btn-live-pill" id="heroGoLiveBtn">● Go Live Now</button>
               <button type="button" class="btn-glass" id="heroPulseBtn">Watch Pulse Shorts</button>
-              <button type="button" class="btn-glass" id="heroSettingsBtn">Profile & Settings</button>
+              <button type="button" class="btn-glass" id="heroSettingsBtn">Profile &amp; Settings</button>
             </div>
           </div>
           <div class="hero-visual">
             <div class="glass-stat"><span>Max Video Length</span><strong>2 Hours</strong></div>
-            <div class="glass-stat"><span>Pulse Shorts</span><strong>< 90 Sec</strong></div>
+            <div class="glass-stat"><span>Pulse Shorts</span><strong>&lt; 90 Sec</strong></div>
             <div class="glass-stat"><span>Account Mode</span><strong>Individual</strong></div>
           </div>
         </div>
@@ -85,7 +85,7 @@
 
       <section id="view-pulse" class="stage-view">
         <div class="view-head">
-          <h2>Pulse Shorts (< 90 Seconds)</h2>
+          <h2>Pulse Shorts (&lt; 90 Seconds)</h2>
           <div class="pulse-nav">
             <button type="button" class="btn-glass" id="pulsePrevBtn">↑ Previous</button>
             <button type="button" class="btn-glass" id="pulseNextBtn">↓ Next</button>
@@ -141,7 +141,7 @@
 
       <section id="view-sonic" class="stage-view">
         <div class="view-head">
-          <h2>Sonic Audio & Music</h2>
+          <h2>Sonic Audio &amp; Music</h2>
           <div style="display:flex;gap:8px;">
             <button type="button" id="sonicAllBtn" class="btn-gold-pill">All Sonic Tracks</button>
             <button type="button" id="sonicLikedBtn" class="btn-glass">Liked Tracks</button>
@@ -172,53 +172,19 @@
     </main>
   </div>
 
-  <!-- MANDATORY CREDENTIAL GATE OVERLAY -->
+  <!-- GOOGLE SIGN-IN / SIGN-UP GATE OVERLAY -->
   <div id="credentialGateOverlay" class="gate-overlay">
-    <div class="gate-card auth-gate-card">
-      <div class="eyebrow">PRIVATE CREATOR WORKSPACE</div>
-      <h2 id="gateHeading" style="margin:8px 0 6px;">Sign In to Your MONTUNE Account</h2>
-      <p class="muted" style="margin:0 0 16px;">Every user has an individual MONTUNE account and workspace. Enter your email and password or continue with Google.</p>
+    <div class="gate-card google-only-card">
+      <div class="brand-emblem google-gate-emblem">M</div>
+      <div class="google-auth-heading">Login or Sign Up</div>
+      <p class="muted google-gate-sub">Choose your Google account to create your MONTUNE page or sign back in.</p>
 
-      <div class="auth-mode-tabs" style="margin-bottom:16px;">
-        <button type="button" id="gateTabLogin" class="auth-tab-btn active">Login</button>
-        <button type="button" id="gateTabRegister" class="auth-tab-btn">Create Account</button>
-      </div>
+      <button type="button" id="keepUsingGoogleBtn" class="keep-google-btn">
+        <span>Keep Using Google</span>
+        <span class="google-g-badge" aria-hidden="true">G</span>
+      </button>
 
-      <form id="gateLoginForm" class="modal-form">
-        <label>Email Address
-          <input id="gateLoginEmail" type="email" placeholder="your-email@example.com" required />
-        </label>
-        <label>Password
-          <input id="gateLoginPassword" type="password" placeholder="Enter your password" required />
-        </label>
-        <div id="gateLoginError" class="form-error"></div>
-        <button type="submit" class="btn-gold-pill full-w">Unlock My MONTUNE Page</button>
-        <div class="auth-divider"><span>or</span></div>
-        <div class="google-signin-slot" data-auth-mode="login" style="display:flex;justify-content:center;margin-top:8px;"></div>
-      </form>
-
-      <form id="gateRegisterForm" class="modal-form hidden">
-        <label>Your Name
-          <input id="gateRegName" type="text" placeholder="e.g., Siva Nandi" required />
-        </label>
-        <label>Channel / Page Name
-          <input id="gateRegChannel" type="text" placeholder="e.g., Siva Cinema" required />
-        </label>
-        <label>Email Address
-          <input id="gateRegEmail" type="email" placeholder="your-email@example.com" required />
-        </label>
-        <label>Create Password (min 6 characters)
-          <input id="gateRegPassword" type="password" minlength="6" placeholder="Create a password" required />
-        </label>
-        <label class="check-row">
-          <input id="gateRegVip" type="checkbox" />
-          <span>Join VIP Subscription Creators ★</span>
-        </label>
-        <div id="gateRegError" class="form-error"></div>
-        <button type="submit" class="btn-gold-pill full-w">Create Account & Enter MONTUNE</button>
-        <div class="auth-divider"><span>or</span></div>
-        <div class="google-signin-slot" data-auth-mode="register" style="display:flex;justify-content:center;margin-top:8px;"></div>
-      </form>
+      <div id="googleAuthStatus" class="form-error"></div>
     </div>
   </div>
 
@@ -238,7 +204,7 @@
             <option value="Live Broadcast">Live Broadcast</option>
             <option value="Cinema Premiere">Cinema Premiere</option>
             <option value="Sonic DJ Session">Sonic DJ Session</option>
-            <option value="Creator Q&A">Creator Q&A</option>
+            <option value="Creator Q&amp;A">Creator Q&amp;A</option>
           </select>
         </label>
         <label class="check-row">
@@ -276,9 +242,9 @@
         <div class="two-col">
           <label>Format
             <select id="pubType">
-              <option value="auto">Auto (<90s = Pulse Short)</option>
+              <option value="auto">Auto (&lt;90s = Pulse Short)</option>
               <option value="video">Video (up to 2h)</option>
-              <option value="short">Pulse Short (<90s)</option>
+              <option value="short">Pulse Short (&lt;90s)</option>
               <option value="music">Sonic Music</option>
             </select>
           </label>
@@ -303,7 +269,7 @@
   <div id="profileSettingsModal" class="modal-overlay hidden">
     <div class="modal-card">
       <div class="modal-head">
-        <h3>Profile Photo & Account Settings</h3>
+        <h3>Profile Photo &amp; Account Settings</h3>
         <button type="button" class="close-x" onclick="closeModal('profileSettingsModal')">✕</button>
       </div>
       <form id="profileSettingsForm" class="modal-form">
@@ -328,14 +294,14 @@
           <textarea id="setBio" rows="2" placeholder="Tell viewers about your page..."></textarea>
         </label>
 
-        <div class="settings-group-title">Playback & Experience</div>
+        <div class="settings-group-title">Playback &amp; Experience</div>
         <label class="check-row">
           <input id="setAutoplay" type="checkbox" />
           <span>Autoplay next media in theater</span>
         </label>
         <label class="check-row">
           <input id="setSpatialSonic" type="checkbox" />
-          <span>Spatial Sonic audio boost & UI feedback</span>
+          <span>Spatial Sonic audio boost &amp; UI feedback</span>
         </label>
         <label class="check-row">
           <input id="setPrivateLikes" type="checkbox" />
@@ -348,61 +314,27 @@
 
         <div id="settingsStatus" class="muted" style="font-size:12px;"></div>
         <div style="display:flex;gap:10px;margin-top:6px;">
-          <button type="submit" class="btn-gold-pill" style="flex:1;">Save Profile & Settings</button>
+          <button type="submit" class="btn-gold-pill" style="flex:1;">Save Profile &amp; Settings</button>
           <button type="button" id="logoutCreatorBtn" class="btn-crimson">Sign Out</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ACCOUNT MODAL (LOGIN / CREATE ACCOUNT + GOOGLE) -->
+  <!-- ACCOUNT MODAL (KEEP USING GOOGLE) -->
   <div id="accountModal" class="modal-overlay hidden">
-    <div class="modal-card">
+    <div class="modal-card google-only-card">
       <div class="modal-head">
-        <h3 id="accountModalTitle">Login to MONTUNE</h3>
+        <h3>MONTUNE Google Account</h3>
         <button type="button" class="close-x" onclick="closeModal('accountModal')">✕</button>
       </div>
-
-      <div class="auth-mode-tabs">
-        <button type="button" id="authTabLogin" class="auth-tab-btn active">Login</button>
-        <button type="button" id="authTabRegister" class="auth-tab-btn">Create Account</button>
-      </div>
-
-      <form id="loginForm" class="modal-form">
-        <label>Email Address
-          <input id="loginEmail" type="email" placeholder="your-email@example.com" required />
-        </label>
-        <label>Password
-          <input id="loginPassword" type="password" placeholder="Enter your password" required />
-        </label>
-        <div id="loginError" class="form-error"></div>
-        <button type="submit" class="btn-gold-pill full-w">Login to My Page</button>
-        <div class="auth-divider"><span>or</span></div>
-        <div class="google-signin-slot" data-auth-mode="modal-login" style="display:flex;justify-content:center;margin-top:8px;"></div>
-      </form>
-
-      <form id="accountForm" class="modal-form hidden">
-        <label>Your Name
-          <input id="accName" type="text" placeholder="e.g., Siva Nandi" required />
-        </label>
-        <label>Channel Name
-          <input id="accChannel" type="text" placeholder="e.g., Siva Cinema" required />
-        </label>
-        <label>Email Address
-          <input id="accEmail" type="email" placeholder="your-email@example.com" required />
-        </label>
-        <label>Create Password (min 6 characters)
-          <input id="accPassword" type="password" minlength="6" placeholder="Create a password" required />
-        </label>
-        <label class="check-row">
-          <input id="accVip" type="checkbox" />
-          <span>Join VIP Subscription Creators ★</span>
-        </label>
-        <div id="accError" class="form-error"></div>
-        <button type="submit" class="btn-gold-pill full-w">Create Account & Enter MONTUNE</button>
-        <div class="auth-divider"><span>or</span></div>
-        <div class="google-signin-slot" data-auth-mode="modal-register" style="display:flex;justify-content:center;margin-top:8px;"></div>
-      </form>
+      <div class="google-auth-heading">Login or Sign Up</div>
+      <p class="muted google-gate-sub">Continue with your Google account to create or access your MONTUNE channel.</p>
+      <button type="button" id="modalKeepUsingGoogleBtn" class="keep-google-btn">
+        <span>Keep Using Google</span>
+        <span class="google-g-badge" aria-hidden="true">G</span>
+      </button>
+      <div id="modalGoogleAuthStatus" class="form-error"></div>
     </div>
   </div>
 
