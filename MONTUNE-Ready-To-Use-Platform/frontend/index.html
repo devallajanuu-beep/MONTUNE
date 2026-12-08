@@ -186,6 +186,7 @@
                 <div id="liveActiveHost" class="muted" style="font-size:12px;">Channel</div>
               </div>
               <div class="theater-btns">
+                <button type="button" id="liveShareLinkBtn" class="btn-glass">🔗 Copy Live Link</button>
                 <button type="button" id="liveMuteBtn" class="btn-glass">🎙 Mute</button>
                 <button type="button" id="liveCamToggleBtn" class="btn-glass">📷 Camera Off</button>
                 <button type="button" id="liveScreenShareBtn" class="btn-glass">🖥 Share Screen</button>
@@ -269,6 +270,7 @@
           <span id="theaterMeta" class="muted"></span>
         </div>
         <div class="theater-btns">
+          <button type="button" id="theaterShareBtn" class="btn-glass">🔗 Copy Link</button>
           <button type="button" id="theaterLikeBtn" class="btn-glass">♥ Like / Sonic Save (<span id="theaterLikes">0</span>)</button>
           <button type="button" id="theaterFollowBtn" class="btn-gold-pill">Follow</button>
           <button type="button" id="theaterRemoveBtn" class="btn-crimson hidden">Remove My Upload</button>
@@ -359,7 +361,7 @@
     </div>
   </div>
 
-  <!-- Login / Create Account Modal (With Mode Switcher) -->
+  <!-- Login / Create Account Modal -->
   <div id="accountModal" class="modal-overlay hidden">
     <div class="modal-box">
       <div class="modal-head">
@@ -384,12 +386,14 @@
             required
           />
         </label>
-        <label>Channel Handle (Optional for quick login)
+        <label>Password
           <input
-            type="text"
-            id="loginChannel"
-            name="organization"
-            placeholder="Your channel name"
+            type="password"
+            id="loginPassword"
+            name="password"
+            autocomplete="current-password"
+            placeholder="Enter your account password"
+            required
           />
         </label>
         <div id="loginError" class="form-err"></div>
@@ -416,6 +420,17 @@
         </label>
         <label>Channel Name
           <input type="text" id="accChannel" name="organization" placeholder="Your channel brand" required />
+        </label>
+        <label>Password (Min 6 characters)
+          <input
+            type="password"
+            id="accPassword"
+            name="new-password"
+            autocomplete="new-password"
+            minlength="6"
+            placeholder="Create a private password"
+            required
+          />
         </label>
         <label class="vip-toggle-row">
           <input type="checkbox" id="accVip" />

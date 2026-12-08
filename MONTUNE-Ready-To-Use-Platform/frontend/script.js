@@ -3,6 +3,7 @@ const API_BASE = window.location.origin.startsWith("http")
   : "http://localhost:3000";
 
 const THEME_STORAGE_KEY = "montune_theme_mode";
+const TOKEN_STORAGE_KEY = "montune_user_token";
 
 let mediaList = [];
 let activeCreators = [];
@@ -20,7 +21,7 @@ let isSharingScreen = false;
 let livePollTimer = null;
 let liveClockTimer = null;
 let liveSecondsElapsed = 0;
-let isResyncingUser = false;
+let pendingDeepLink = null;
 
 function esc(str) {
   return String(str ?? "")
@@ -62,6 +63,41 @@ function applyThemeMode(mode) {
   const btn = document.getElementById("themeToggleBtn");
   if (btn) {
     btn.textContent = cleanMode === "bright" ? "🌙 Dark" : "☀ Bright";
+  }
+}
+
+function getAuthToken() {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function setAuthToken(token) {
+  try {
+    if (!token) localStorage.removeItem(TOKEN_STORAGE_KEY);
+    else localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch (_) {}
+}
+
+function authHeaders(extra = {}) {
+  const tok = getAuthToken();
+  return tok ? { ...extra, Authorization: `Bearer ${tok}` } : { ...extra };
+}
+
+function buildShareUrl(paramsObj) {
+  const base = `${window.location.origin}/frontend/`;
+  const qs = new URLSearchParams(paramsObj);
+  return `${base}?${qs.toString()}`;
+}
+
+async function copyShareLink(url, label = "Link") {
+  try {
+    await navigator.clipboard.writeText(url);
+    alert(`${label} copied! Paste in any browser URL bar:\n${url}`);
+  } catch {
+    prompt(`Copy this ${label} and paste into any browser:`, url);
   }
 }
 
@@ -121,7 +157,7 @@ function getFollowing() {
 
 function toggleFollow(email) {
   const user = getUser();
-  if (!user) {
+  if (!user || !getAuthToken()) {
     openAuthModal("login");
     return;
   }
@@ -168,7 +204,7 @@ function openAuthModal(mode = "login") {
 
 function openProfileOrAuth() {
   const user = getUser();
-  if (!user) {
+  if (!user || !getAuthToken()) {
     openAuthModal("login");
     return;
   }
@@ -197,12 +233,12 @@ function openProfileOrAuth() {
 }
 
 function openUploadFlow() {
-  if (!getUser()) openAuthModal("login");
+  if (!getUser() || !getAuthToken()) openAuthModal("login");
   else openModal("publishModal");
 }
 
 function openGoLiveFlow() {
-  if (!getUser()) {
+  if (!getUser() || !getAuthToken()) {
     openAuthModal("login");
     return;
   }
@@ -231,7 +267,7 @@ function updateAccountHeader() {
   const img = document.getElementById("headerAvatarImg");
   const badge = document.getElementById("headerAvatarInitial");
 
-  if (!user) {
+  if (!user || !getAuthToken()) {
     label.textContent = "Login";
     img.classList.add("hidden");
     badge.classList.remove("hidden");
@@ -259,6 +295,7 @@ function buildTile(item) {
   const glyph = item.type === "music" ? "♫" : item.type === "short" ? "⚡" : "◈";
   const resolvedMedia = resolveAssetUrl(item.mediaUrl);
   const hasVideoPreview = resolvedMedia && item.type !== "music";
+  const shareUrl = buildShareUrl({ media: item.id });
 
   return `
     <article class="media-tile">
@@ -279,6 +316,7 @@ function buildTile(item) {
             ${following ? "In Circle ✓" : "+ Follow"}
           </button>
           <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-glass" onclick="copyShareLink('${esc(shareUrl)}', 'Release link')" title="Copy Shareable Link">🔗</button>
             <button type="button" class="btn-glass" onclick="applaudMedia('${esc(item.id)}')">
               ${isLiked ? "♥" : "♡"} ${item.likes || 0}
             </button>
@@ -329,6 +367,7 @@ function renderPulse() {
   const user = getUser();
   const canRemove = user && user.email === s.uploaderEmail;
   const mediaSrc = resolveAssetUrl(s.mediaUrl);
+  const shareUrl = buildShareUrl({ media: s.id });
 
   viewport.innerHTML = `
     <div class="pulse-frame">
@@ -345,6 +384,7 @@ function renderPulse() {
       <div>
         <div style="font-weight:700;margin-bottom:10px;">@${esc(s.channelName)}</div>
         <div class="theater-btns">
+          <button type="button" class="btn-glass" onclick="copyShareLink('${esc(shareUrl)}', 'Pulse Short link')">🔗 Copy Link</button>
           <button type="button" class="btn-glass" onclick="applaudMedia('${esc(s.id)}')">♥ ${s.likes || 0}</button>
           <button type="button" class="btn-gold-pill" onclick="toggleFollow('${esc(s.uploaderEmail)}')">Follow</button>
           ${canRemove ? `<button type="button" class="btn-crimson" onclick="removeMyUpload('${esc(s.id)}')">Remove</button>` : ""}
@@ -395,10 +435,10 @@ function renderVipView() {
 function renderStudio() {
   const box = document.getElementById("studioDashboard");
   const user = getUser();
-  if (!user) {
+  if (!user || !getAuthToken()) {
     box.innerHTML = `
       <h2 style="margin:0 0 8px;">Creator Profile &amp; Channel Settings</h2>
-      <p class="muted" style="margin-bottom:14px;">Login to customize your profile photo, channel bio, Sonic likes, and playback settings.</p>
+      <p class="muted" style="margin-bottom:14px;">Login with your individual email and password to customize your profile photo, channel bio, Sonic likes, and playback settings.</p>
       <button type="button" class="btn-gold-pill" onclick="openAuthModal('login')">Login Now</button>`;
     return;
   }
@@ -462,6 +502,8 @@ window.launchTheater = function (id) {
 
   document.getElementById("theaterLikeBtn").onclick = () => applaudMedia(item.id);
   document.getElementById("theaterFollowBtn").onclick = () => toggleFollow(item.uploaderEmail);
+  document.getElementById("theaterShareBtn").onclick = () =>
+    copyShareLink(buildShareUrl({ media: item.id }), item.type === "short" ? "Pulse Short link" : "Video link");
 
   const remBtn = document.getElementById("theaterRemoveBtn");
   if (user && user.email === item.uploaderEmail) {
@@ -478,8 +520,8 @@ window.applaudMedia = async function (id) {
   const user = getUser();
   const res = await fetch(`${API_BASE}/api/frontend/media/${encodeURIComponent(id)}/like`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: user?.email || "" })
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({})
   }).catch(() => null);
 
   if (res && res.ok) {
@@ -498,10 +540,13 @@ window.applaudMedia = async function (id) {
 
 window.removeMyUpload = async function (id) {
   const user = getUser();
-  if (!user) return;
+  if (!user || !getAuthToken()) {
+    openAuthModal("login");
+    return;
+  }
   const res = await fetch(`${API_BASE}/api/media/${encodeURIComponent(id)}`, {
     method: "DELETE",
-    headers: { "x-uploader-email": user.email }
+    headers: authHeaders()
   });
   const data = await res.json();
   if (!res.ok) {
@@ -538,8 +583,9 @@ function renderLiveGrid() {
   }
 
   grid.innerHTML = liveStreams
-    .map(
-      (s) => `
+    .map((s) => {
+      const streamUrl = buildShareUrl({ live: s.id });
+      return `
       <article class="media-tile">
         <div class="tile-cover" onclick="watchLiveStream('${esc(s.id)}')">
           <span class="type-tag" style="background:#ef4444;color:#fff;">● LIVE</span>
@@ -551,11 +597,14 @@ function renderLiveGrid() {
           <div class="tile-creator">${esc(s.channelName)} ${s.isVip ? "★" : ""} • ${s.viewers || 1} watching</div>
           <div class="tile-footer">
             <button type="button" class="btn-live-pill" onclick="watchLiveStream('${esc(s.id)}')">Watch Live</button>
-            <span class="muted" style="font-size:12px;">♥ ${s.likes || 0}</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" class="btn-glass" onclick="copyShareLink('${esc(streamUrl)}', 'Live stream link')" title="Copy Live Link">🔗</button>
+              <span class="muted" style="font-size:12px;">♥ ${s.likes || 0}</span>
+            </div>
           </div>
         </div>
-      </article>`
-    )
+      </article>`;
+    })
     .join("");
 }
 
@@ -646,6 +695,45 @@ window.watchLiveStream = function (streamId) {
   document.getElementById("liveEndBtn").textContent = isHost ? "End Stream" : "Leave Stream";
 };
 
+function executeDeepLink(target) {
+  if (!target) return;
+  if (target.kind === "live") {
+    navigateView("live");
+    fetchLiveStreams().then(() => {
+      window.watchLiveStream(target.id);
+    });
+  } else if (target.kind === "media") {
+    const found = mediaList.find((m) => m.id === target.id);
+    if (found) {
+      if (found.type === "short") {
+        const shorts = mediaList.filter((m) => m.type === "short");
+        const idx = shorts.findIndex((s) => s.id === found.id);
+        if (idx >= 0) {
+          pulseIdx = idx;
+          navigateView("pulse");
+          return;
+        }
+      }
+      window.launchTheater(found.id);
+    }
+  }
+}
+
+function consumeDeepLinkFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const liveId = params.get("live");
+  const mediaId = params.get("media");
+  if (!liveId && !mediaId) return;
+
+  const target = liveId ? { kind: "live", id: liveId } : { kind: "media", id: mediaId };
+  if (!getUser() || !getAuthToken()) {
+    pendingDeepLink = target;
+    openAuthModal("login");
+    return;
+  }
+  executeDeepLink(target);
+}
+
 // Event Listeners
 document.getElementById("pubFile").addEventListener("change", (e) => {
   const file = e.target.files && e.target.files[0];
@@ -674,9 +762,9 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
   errEl.textContent = "";
 
   const email = (document.getElementById("loginEmail").value || "").trim().toLowerCase();
-  const channelName = (document.getElementById("loginChannel").value || "").trim();
-  if (!email) {
-    errEl.textContent = "Please enter your email address.";
+  const password = document.getElementById("loginPassword").value || "";
+  if (!email || !password) {
+    errEl.textContent = "Please enter both your email address and password.";
     return;
   }
 
@@ -684,17 +772,23 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
     const res = await fetch(`${API_BASE}/api/frontend/users/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, channelName })
+      body: JSON.stringify({ email, password })
     });
     const data = await res.json();
-    if (!res.ok || !data.user) {
-      errEl.textContent = data.error || "Unable to login.";
+    if (!res.ok || !data.user || !data.token) {
+      errEl.textContent = data.error || "Invalid email or password.";
       return;
     }
+    setAuthToken(data.token);
     setUser(data.user);
     updateAccountHeader();
     closeModal("accountModal");
     await syncAllData();
+    if (pendingDeepLink) {
+      const next = pendingDeepLink;
+      pendingDeepLink = null;
+      executeDeepLink(next);
+    }
   } catch (err) {
     errEl.textContent = err?.message || "Network error during login.";
   }
@@ -712,19 +806,26 @@ document.getElementById("accountForm").addEventListener("submit", async (e) => {
       name: document.getElementById("accName").value.trim(),
       channelName: document.getElementById("accChannel").value.trim(),
       email: document.getElementById("accEmail").value.trim(),
+      password: document.getElementById("accPassword").value,
       isVip: document.getElementById("accVip").checked,
       vipTier: "Gold VIP"
     })
   });
   const data = await res.json();
-  if (!res.ok) {
-    err.textContent = data.error || "Sign-in failed.";
+  if (!res.ok || !data.user || !data.token) {
+    err.textContent = data.error || "Account creation failed.";
     return;
   }
+  setAuthToken(data.token);
   setUser(data.user);
   updateAccountHeader();
   closeModal("accountModal");
   await syncAllData();
+  if (pendingDeepLink) {
+    const next = pendingDeepLink;
+    pendingDeepLink = null;
+    executeDeepLink(next);
+  }
 });
 
 document.getElementById("settingsAvatarInput").addEventListener("change", (e) => {
@@ -739,10 +840,9 @@ document.getElementById("settingsAvatarInput").addEventListener("change", (e) =>
 document.getElementById("profileSettingsForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const user = getUser();
-  if (!user) return;
+  if (!user || !getAuthToken()) return openAuthModal("login");
 
   const formData = new FormData();
-  formData.append("email", user.email);
   formData.append("name", document.getElementById("setDisplayName").value.trim());
   formData.append("channelName", document.getElementById("setChannelName").value.trim());
   formData.append("bio", document.getElementById("setBio").value.trim());
@@ -756,6 +856,7 @@ document.getElementById("profileSettingsForm").addEventListener("submit", async 
 
   const res = await fetch(`${API_BASE}/api/frontend/users/profile`, {
     method: "POST",
+    headers: authHeaders(),
     body: formData
   });
   const data = await res.json();
@@ -767,7 +868,12 @@ document.getElementById("profileSettingsForm").addEventListener("submit", async 
   }
 });
 
-document.getElementById("logoutCreatorBtn").addEventListener("click", () => {
+document.getElementById("logoutCreatorBtn").addEventListener("click", async () => {
+  await fetch(`${API_BASE}/api/frontend/users/logout`, {
+    method: "POST",
+    headers: authHeaders()
+  }).catch(() => {});
+  setAuthToken("");
   setUser(null);
   updateAccountHeader();
   closeModal("profileSettingsModal");
@@ -779,7 +885,7 @@ document.getElementById("publishForm").addEventListener("submit", (e) => {
   const err = document.getElementById("pubError");
   err.textContent = "";
   const user = getUser();
-  if (!user) {
+  if (!user || !getAuthToken()) {
     closeModal("publishModal");
     openAuthModal("login");
     return;
@@ -792,7 +898,6 @@ document.getElementById("publishForm").addEventListener("submit", (e) => {
   }
 
   const formData = new FormData();
-  formData.append("uploaderEmail", user.email);
   formData.append("title", document.getElementById("pubTitle").value.trim());
   formData.append("description", document.getElementById("pubDesc").value.trim());
   formData.append("type", document.getElementById("pubType").value);
@@ -811,6 +916,9 @@ document.getElementById("publishForm").addEventListener("submit", (e) => {
 
   const xhr = new XMLHttpRequest();
   xhr.open("POST", `${API_BASE}/api/frontend/media`);
+  const tok = getAuthToken();
+  if (tok) xhr.setRequestHeader("Authorization", `Bearer ${tok}`);
+
   xhr.upload.onprogress = (ev) => {
     if (ev.lengthComputable) {
       fill.style.width = `${Math.round((ev.loaded / ev.total) * 100)}%`;
@@ -844,7 +952,7 @@ document.getElementById("publishForm").addEventListener("submit", (e) => {
 document.getElementById("goLiveForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const user = getUser();
-  if (!user) return openAuthModal("login");
+  if (!user || !getAuthToken()) return openAuthModal("login");
 
   const err = document.getElementById("goLiveError");
   err.textContent = "";
@@ -867,9 +975,8 @@ document.getElementById("goLiveForm")?.addEventListener("submit", async (e) => {
 
   const res = await fetch(`${API_BASE}/api/frontend/live/start`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({
-      email: user.email,
       title: document.getElementById("liveTitleInput").value.trim(),
       category: document.getElementById("liveCategoryInput").value
     })
@@ -915,6 +1022,11 @@ document.getElementById("goLiveForm")?.addEventListener("submit", async (e) => {
   await fetchLiveStreams();
 });
 
+document.getElementById("liveShareLinkBtn")?.addEventListener("click", () => {
+  if (!activeLiveStream) return;
+  copyShareLink(buildShareUrl({ live: activeLiveStream.id }), "Live stream link");
+});
+
 document.getElementById("liveMuteBtn")?.addEventListener("click", () => {
   if (!localMediaStream) return;
   const track = localMediaStream.getAudioTracks()[0];
@@ -957,19 +1069,19 @@ document.getElementById("liveReactBtn")?.addEventListener("click", async () => {
 document.getElementById("liveChatForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!activeLiveStream) return;
+  if (!getUser() || !getAuthToken()) {
+    openAuthModal("login");
+    return;
+  }
   const input = document.getElementById("liveChatInput");
   const text = input.value.trim();
   if (!text) return;
 
-  const user = getUser();
   input.value = "";
   const res = await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(activeLiveStream.id)}/chat`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      author: user ? user.channelName : "Guest Viewer",
-      text
-    })
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ text })
   }).catch(() => null);
 
   if (res && res.ok) {
@@ -981,11 +1093,11 @@ document.getElementById("liveChatForm")?.addEventListener("submit", async (e) =>
 document.getElementById("liveEndBtn")?.addEventListener("click", async () => {
   stopScreenCapture();
   const user = getUser();
-  if (activeLiveStream && user && user.email === activeLiveStream.hostEmail) {
+  if (activeLiveStream && user && user.email === activeLiveStream.hostEmail && getAuthToken()) {
     await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(activeLiveStream.id)}/end`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: user.email })
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({})
     }).catch(() => {});
   }
 
@@ -1008,6 +1120,28 @@ function renderEverything() {
   renderStudio();
 }
 
+async function validateSessionOnLoad() {
+  const tok = getAuthToken();
+  if (!tok) {
+    setUser(null);
+    updateAccountHeader();
+    return;
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/frontend/users/me`, {
+      headers: authHeaders()
+    });
+    if (!res.ok) {
+      setAuthToken("");
+      setUser(null);
+    } else {
+      const data = await res.json();
+      if (data.user) setUser(data.user);
+    }
+  } catch (_) {}
+  updateAccountHeader();
+}
+
 async function syncAllData() {
   const notice = document.getElementById("globalNotice");
   try {
@@ -1023,29 +1157,11 @@ async function syncAllData() {
     vipDirectory = vip.vipMembers || [];
 
     const user = getUser();
-    if (user) {
+    if (user && getAuthToken()) {
       const matchedCreator = activeCreators.find((c) => c.email === user.email);
       if (matchedCreator && matchedCreator.suspended) {
         notice.classList.remove("hidden");
         notice.textContent = `Your channel is currently suspended (${matchedCreator.suspendedReason || "Admin Strike"}).`;
-      } else if (!matchedCreator && !isResyncingUser) {
-        notice.classList.add("hidden");
-        isResyncingUser = true;
-        fetch(`${API_BASE}/api/frontend/users/register`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: user.name || user.email.split("@")[0],
-            channelName: user.channelName || user.email.split("@")[0],
-            email: user.email,
-            isVip: Boolean(user.isVip),
-            vipTier: user.vipTier || "Gold VIP"
-          })
-        })
-          .catch(() => {})
-          .finally(() => {
-            isResyncingUser = false;
-          });
       } else {
         notice.classList.add("hidden");
       }
@@ -1129,7 +1245,11 @@ try {
   savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "dark";
 } catch (_) {}
 applyThemeMode(savedTheme);
-updateAccountHeader();
-syncAllData();
-fetchLiveStreams();
-livePollTimer = setInterval(fetchLiveStreams, 4000);
+
+(async function bootApp() {
+  await validateSessionOnLoad();
+  await syncAllData();
+  await fetchLiveStreams();
+  consumeDeepLinkFromUrl();
+  livePollTimer = setInterval(fetchLiveStreams, 4000);
+})();

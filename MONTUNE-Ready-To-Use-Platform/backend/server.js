@@ -105,7 +105,7 @@ function createGmailTransporter(appPassword) {
   return nodemailer.createTransport({
     host: "smtp.gmail.com",
     port: 587,
-    secure: false, // STARTTLS on port 587
+    secure: false,
     requireTLS: true,
     auth: {
       user: PERMANENT_ADMIN_EMAIL,
@@ -148,7 +148,28 @@ function classifyMailerError(err) {
   };
 }
 
-// Multer storage for video/audio uploads and profile avatars
+// Password hashing helpers (salted scryptSync)
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(String(password), salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, storedHash) {
+  if (!storedHash || !storedHash.includes(":")) return false;
+  const [salt, originalHex] = storedHash.split(":");
+  const derivedBuf = crypto.scryptSync(String(password), salt, 64);
+  const originalBuf = Buffer.from(originalHex, "hex");
+  if (derivedBuf.length !== originalBuf.length) return false;
+  return crypto.timingSafeEqual(derivedBuf, originalBuf);
+}
+
+function sanitizeUser(user) {
+  if (!user) return null;
+  const { passwordHash, ...safe } = user;
+  return safe;
+}
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     if (file.fieldname === "avatarFile") return cb(null, AVATAR_UPLOAD_DIR);
@@ -162,37 +183,13 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 2 * 1024 * 1024 * 1024 } // Up to 2GB for 2-hour Cinema uploads
+  limits: { fileSize: 2 * 1024 * 1024 * 1024 }
 });
 
 function loadDb() {
   if (!fs.existsSync(DB_FILE)) {
     const initial = {
-      users: [
-        {
-          id: "usr_owner_01",
-          name: "MONTUNE Founder",
-          channelName: "MONTUNE Official",
-          email: PERMANENT_ADMIN_EMAIL,
-          bio: "Official MONTUNE Founder & Creator Stage",
-          avatarUrl: "",
-          likedMediaIds: [],
-          settings: {
-            autoplay: true,
-            spatialSonic: true,
-            privateLikes: false
-          },
-          role: "owner",
-          isVip: true,
-          vipTier: "Founder Sovereign",
-          vipSince: new Date().toISOString(),
-          strikes: 0,
-          suspended: false,
-          suspendedReason: "",
-          followers: 1250,
-          createdAt: new Date().toISOString()
-        }
-      ],
+      users: [],
       media: [],
       liveStreams: [],
       auditLogs: [
@@ -236,7 +233,27 @@ function addAudit(db, actor, action, detail) {
 }
 
 const adminSessions = new Map();
+const userSessions = new Map();
 const emailOtpStore = new Map();
+
+function issueUserSession(user) {
+  const token = crypto.randomBytes(32).toString("hex");
+  const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  userSessions.set(token, { email: user.email, userId: user.id, expiresAt });
+  return { token, expiresAt };
+}
+
+function getValidUserSession(req) {
+  const authHeader = req.headers.authorization || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) return null;
+  const session = userSessions.get(token);
+  if (!session || Date.now() > session.expiresAt) {
+    userSessions.delete(token);
+    return null;
+  }
+  return { ...session, token };
+}
 
 function getValidAdminSession(req) {
   const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
@@ -343,7 +360,6 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Verify App Password or Brevo key before saving & sending OTP
 app.post("/api/admin/connect-gmail", async (req, res) => {
   const brevoKey = (req.body.brevoApiKey || "").trim();
   const appPassword = normalizeAppPassword(req.body.appPassword || "");
@@ -441,93 +457,37 @@ app.post("/api/admin/logout", (req, res) => {
   res.json({ success: true });
 });
 
-// Frontend Creator Login
-app.post("/api/frontend/users/login", (req, res) => {
-  const email = (req.body.email || "").trim().toLowerCase();
-  const channelName = (req.body.channelName || "").trim();
-
-  if (!email) {
-    return res.status(400).json({ error: "Email address is required to login." });
-  }
-
-  const db = loadDb();
-  let user = db.users.find((u) => u.email === email);
-
-  if (user) {
-    if (user.suspended) {
-      return res.status(403).json({
-        error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
-      });
-    }
-    if (channelName) {
-      user.channelName = channelName;
-      saveDb(db);
-    }
-    user.likedMediaIds = user.likedMediaIds || [];
-    user.settings = user.settings || { autoplay: true, spatialSonic: true, privateLikes: false };
-    return res.json({ success: true, user });
-  }
-
-  const derivedName = email.split("@")[0];
-  user = {
-    id: "usr_" + crypto.randomBytes(4).toString("hex"),
-    name: derivedName,
-    channelName: channelName || derivedName,
-    email,
-    bio: "Creator on MONTUNE",
-    avatarUrl: "",
-    likedMediaIds: [],
-    settings: {
-      autoplay: true,
-      spatialSonic: true,
-      privateLikes: false
-    },
-    role: "creator",
-    isVip: false,
-    vipTier: "",
-    vipSince: null,
-    strikes: 0,
-    suspended: false,
-    suspendedReason: "",
-    followers: 0,
-    createdAt: new Date().toISOString()
-  };
-
-  db.users.unshift(user);
-  addAudit(db, email, "USER_LOGIN", `Logged in as "${user.channelName}"`);
-  saveDb(db);
-  return res.json({ success: true, user });
-});
-
-// Frontend Creator Registration / Sign In
+// =========================================================
+// INDIVIDUAL USER CREDENTIALS & SESSIONS (Sign Up / Login)
+// =========================================================
 app.post("/api/frontend/users/register", (req, res) => {
   const name = (req.body.name || "").trim();
-  const channelName = (req.body.channelName || name || "MONTUNE Creator").trim();
+  const channelName = (req.body.channelName || name || "").trim();
   const email = (req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
   const isVip = Boolean(req.body.isVip);
   const vipTier = isVip ? (req.body.vipTier || "Gold VIP").trim() : "";
 
   if (!email) return res.status(400).json({ error: "Email address is required." });
+  if (password.length < 6) {
+    return res.status(400).json({ error: "Create a password of at least 6 characters for your account." });
+  }
 
   const db = loadDb();
-  let user = db.users.find((u) => u.email === email);
-  if (user) {
-    if (user.suspended) {
-      return res.status(403).json({
-        error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
-      });
-    }
-    user.likedMediaIds = user.likedMediaIds || [];
-    user.settings = user.settings || { autoplay: true, spatialSonic: true, privateLikes: false };
-    return res.json({ success: true, user });
+  const existing = db.users.find((u) => u.email === email);
+  if (existing) {
+    return res.status(409).json({
+      error: "An account with this email already exists. Switch to Login and enter your password."
+    });
   }
 
   const derivedName = name || email.split("@")[0];
-  user = {
+  const user = {
     id: "usr_" + crypto.randomBytes(4).toString("hex"),
     name: derivedName,
     channelName: channelName || derivedName,
     email,
+    passwordHash: hashPassword(password),
     bio: "Creator on MONTUNE",
     avatarUrl: "",
     likedMediaIds: [],
@@ -548,18 +508,77 @@ app.post("/api/frontend/users/register", (req, res) => {
   };
 
   db.users.unshift(user);
-  addAudit(db, email, "USER_REGISTERED", `Joined frontend as "${user.channelName}"`);
+  addAudit(db, email, "USER_REGISTERED", `Created individual account "${user.channelName}"`);
   saveDb(db);
-  res.json({ success: true, user });
+
+  const session = issueUserSession(user);
+  return res.json({
+    success: true,
+    token: session.token,
+    expiresAt: session.expiresAt,
+    user: sanitizeUser(user)
+  });
 });
 
-// Update Creator Profile Photo, Channel Details & Settings
-app.post("/api/frontend/users/profile", upload.single("avatarFile"), (req, res) => {
+app.post("/api/frontend/users/login", (req, res) => {
   const email = (req.body.email || "").trim().toLowerCase();
-  if (!email) return res.status(400).json({ error: "Email is required." });
+  const password = String(req.body.password || "");
+
+  if (!email || !password) {
+    return res.status(400).json({ error: "Email address and password are required to login." });
+  }
 
   const db = loadDb();
   const user = db.users.find((u) => u.email === email);
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    return res.status(401).json({ error: "Invalid email or password." });
+  }
+
+  if (user.suspended) {
+    return res.status(403).json({
+      error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
+    });
+  }
+
+  user.likedMediaIds = user.likedMediaIds || [];
+  user.settings = user.settings || { autoplay: true, spatialSonic: true, privateLikes: false };
+
+  const session = issueUserSession(user);
+  addAudit(db, email, "USER_LOGIN", `Authenticated session for "${user.channelName}"`);
+  saveDb(db);
+
+  return res.json({
+    success: true,
+    token: session.token,
+    expiresAt: session.expiresAt,
+    user: sanitizeUser(user)
+  });
+});
+
+app.post("/api/frontend/users/logout", (req, res) => {
+  const session = getValidUserSession(req);
+  if (session) userSessions.delete(session.token);
+  res.json({ success: true });
+});
+
+app.get("/api/frontend/users/me", (req, res) => {
+  const session = getValidUserSession(req);
+  if (!session) return res.status(401).json({ error: "Not logged in." });
+  const db = loadDb();
+  const user = db.users.find((u) => u.email === session.email);
+  if (!user) return res.status(404).json({ error: "Account not found." });
+  return res.json({ success: true, user: sanitizeUser(user) });
+});
+
+// Update Creator Profile Photo, Channel Details & Settings (Requires Individual Session Token)
+app.post("/api/frontend/users/profile", upload.single("avatarFile"), (req, res) => {
+  const session = getValidUserSession(req);
+  if (!session) {
+    return res.status(401).json({ error: "Please login with your account credentials to update your profile." });
+  }
+
+  const db = loadDb();
+  const user = db.users.find((u) => u.email === session.email);
   if (!user) return res.status(404).json({ error: "Creator account not found." });
 
   if (req.body.name) user.name = req.body.name.trim();
@@ -583,30 +602,34 @@ app.post("/api/frontend/users/profile", upload.single("avatarFile"), (req, res) 
   }
 
   db.media.forEach((m) => {
-    if (m.uploaderEmail === email) {
+    if (m.uploaderEmail === user.email) {
       m.channelName = user.channelName;
       m.uploaderName = user.name;
     }
   });
 
-  addAudit(db, email, "PROFILE_UPDATED", `Updated profile/settings for "${user.channelName}"`);
+  addAudit(db, user.email, "PROFILE_UPDATED", `Updated profile/settings for "${user.channelName}"`);
   saveDb(db);
-  res.json({ success: true, user });
+  res.json({ success: true, user: sanitizeUser(user) });
 });
 
-// Frontend Feed
+// Frontend Feed (Excludes sensitive password hashes)
 app.get("/api/frontend/feed", (req, res) => {
   const db = loadDb();
   const suspendedEmails = new Set(db.users.filter((u) => u.suspended).map((u) => u.email));
   res.json({
     media: db.media.filter((m) => !suspendedEmails.has(m.uploaderEmail)),
-    creators: db.users.filter((u) => !suspendedEmails.has(u.email))
+    creators: db.users.filter((u) => !suspendedEmails.has(u.email)).map(sanitizeUser)
   });
 });
 
-// Frontend Media Publish (Supports real multipart file upload + JSON fallback)
+// Frontend Media Publish (Requires Individual Session Token)
 app.post("/api/frontend/media", upload.single("mediaFile"), (req, res) => {
-  const uploaderEmail = (req.body.uploaderEmail || "").trim().toLowerCase();
+  const session = getValidUserSession(req);
+  if (!session) {
+    return res.status(401).json({ error: "Login required to publish videos, shorts, or Sonic tracks." });
+  }
+
   const title = (req.body.title || "").trim();
   const description = (req.body.description || "").trim();
   const durationSeconds = Number(req.body.durationSeconds || 0);
@@ -619,14 +642,14 @@ app.post("/api/frontend/media", upload.single("mediaFile"), (req, res) => {
     mimeType = req.file.mimetype || "";
   }
 
-  if (!uploaderEmail || !title) return res.status(400).json({ error: "Uploader email and title are required." });
+  if (!title) return res.status(400).json({ error: "Title is required." });
   if (durationSeconds <= 0 || durationSeconds > 7200) {
     return res.status(400).json({ error: "Duration must be between 1s and 7200s (2 hours)." });
   }
 
   const db = loadDb();
-  const uploader = db.users.find((u) => u.email === uploaderEmail);
-  if (!uploader) return res.status(404).json({ error: "Sign in on the frontend first." });
+  const uploader = db.users.find((u) => u.email === session.email);
+  if (!uploader) return res.status(404).json({ error: "Creator account not found." });
   if (uploader.suspended) {
     return res.status(403).json({
       error: `Upload blocked: "${uploader.channelName}" is suspended (${uploader.suspendedReason || "Admin Strike"}).`
@@ -660,17 +683,17 @@ app.post("/api/frontend/media", upload.single("mediaFile"), (req, res) => {
   res.json({ success: true, item });
 });
 
-// Toggle Like & Sync with Creator's Liked Sonic / Video Library
+// Toggle Like & Sync with Logged-In Creator's Liked Library
 app.post("/api/frontend/media/:id/like", (req, res) => {
   const db = loadDb();
   const item = db.media.find((m) => m.id === req.params.id);
   if (!item) return res.status(404).json({ error: "Media not found." });
 
-  const email = (req.body?.email || "").trim().toLowerCase();
+  const session = getValidUserSession(req);
   let likedMediaIds = null;
 
-  if (email) {
-    const user = db.users.find((u) => u.email === email);
+  if (session) {
+    const user = db.users.find((u) => u.email === session.email);
     if (user) {
       user.likedMediaIds = user.likedMediaIds || [];
       const idx = user.likedMediaIds.indexOf(item.id);
@@ -682,8 +705,6 @@ app.post("/api/frontend/media/:id/like", (req, res) => {
         item.likes = (item.likes || 0) + 1;
       }
       likedMediaIds = user.likedMediaIds;
-    } else {
-      item.likes = (item.likes || 0) + 1;
     }
   } else {
     item.likes = (item.likes || 0) + 1;
@@ -694,7 +715,7 @@ app.post("/api/frontend/media/:id/like", (req, res) => {
   res.json({ success: true, likes: item.likes, likedMediaIds });
 });
 
-// Strict Removal Rule: Only original uploader OR logged-in Admin can remove
+// Strict Removal Rule: Only original uploader (with valid session) OR logged-in Admin can remove
 app.delete("/api/media/:id", (req, res) => {
   const db = loadDb();
   const idx = db.media.findIndex((m) => m.id === req.params.id);
@@ -702,10 +723,10 @@ app.delete("/api/media/:id", (req, res) => {
 
   const mediaItem = db.media[idx];
   const adminSession = getValidAdminSession(req);
-  const requesterEmail = (req.headers["x-uploader-email"] || req.body?.uploaderEmail || "").trim().toLowerCase();
+  const userSession = getValidUserSession(req);
 
   const isAdmin = Boolean(adminSession);
-  const isOriginalUploader = Boolean(requesterEmail && requesterEmail === mediaItem.uploaderEmail);
+  const isOriginalUploader = Boolean(userSession && userSession.email === mediaItem.uploaderEmail);
 
   if (!isAdmin && !isOriginalUploader) {
     return res.status(403).json({
@@ -718,7 +739,7 @@ app.delete("/api/media/:id", (req, res) => {
     const diskPath = path.join(__dirname, removed.mediaUrl.replace(/^\//, ""));
     if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
   }
-  addAudit(db, isAdmin ? adminSession.email : requesterEmail, "MEDIA_REMOVED", `Removed "${removed.title}"`);
+  addAudit(db, isAdmin ? adminSession.email : userSession.email, "MEDIA_REMOVED", `Removed "${removed.title}"`);
   saveDb(db);
   res.json({ success: true });
 });
@@ -752,23 +773,27 @@ app.get("/api/frontend/live", (req, res) => {
 });
 
 app.post("/api/frontend/live/start", (req, res) => {
-  const email = (req.body.email || "").trim().toLowerCase();
+  const session = getValidUserSession(req);
+  if (!session) {
+    return res.status(401).json({ error: "Login required before going live." });
+  }
+
   const title = (req.body.title || "").trim();
   const category = (req.body.category || "Live Broadcast").trim();
-  if (!email || !title) {
-    return res.status(400).json({ error: "Channel account and stream title are required." });
+  if (!title) {
+    return res.status(400).json({ error: "Stream title is required." });
   }
 
   const db = loadDb();
-  const user = db.users.find((u) => u.email === email);
-  if (!user) return res.status(404).json({ error: "Sign in on the frontend before going live." });
+  const user = db.users.find((u) => u.email === session.email);
+  if (!user) return res.status(404).json({ error: "Creator account not found." });
   if (user.suspended) {
     return res.status(403).json({ error: `Channel "${user.channelName}" is suspended.` });
   }
 
   db.liveStreams = db.liveStreams || [];
   db.liveStreams.forEach((s) => {
-    if (s.hostEmail === email && s.status === "live") {
+    if (s.hostEmail === user.email && s.status === "live") {
       s.status = "ended";
       s.endedAt = new Date().toISOString();
     }
@@ -804,31 +829,42 @@ app.post("/api/frontend/live/start", (req, res) => {
 });
 
 app.post("/api/frontend/live/:id/end", (req, res) => {
-  const email = (req.body.email || "").trim().toLowerCase();
   const db = loadDb();
   db.liveStreams = db.liveStreams || [];
   const stream = db.liveStreams.find((s) => s.id === req.params.id);
   if (!stream) return res.status(404).json({ error: "Live stream not found." });
 
   const adminSession = getValidAdminSession(req);
-  if (!adminSession && stream.hostEmail !== email) {
+  const userSession = getValidUserSession(req);
+  if (!adminSession && (!userSession || stream.hostEmail !== userSession.email)) {
     return res.status(403).json({ error: "Only the broadcaster or admin can end this stream." });
   }
 
   stream.status = "ended";
   stream.endedAt = new Date().toISOString();
-  addAudit(db, adminSession ? adminSession.email : email, "LIVE_ENDED", `Ended live stream: "${stream.title}"`);
+  addAudit(
+    db,
+    adminSession ? adminSession.email : userSession.email,
+    "LIVE_ENDED",
+    `Ended live stream: "${stream.title}"`
+  );
   saveDb(db);
   res.json({ success: true });
 });
 
 app.post("/api/frontend/live/:id/chat", (req, res) => {
+  const session = getValidUserSession(req);
+  if (!session) {
+    return res.status(401).json({ error: "Login required to send live chat messages." });
+  }
+
   const db = loadDb();
   db.liveStreams = db.liveStreams || [];
   const stream = db.liveStreams.find((s) => s.id === req.params.id && s.status === "live");
   if (!stream) return res.status(404).json({ error: "Stream is offline." });
 
-  const author = (req.body.author || "Viewer").trim().slice(0, 40);
+  const user = db.users.find((u) => u.email === session.email);
+  const author = (user?.channelName || session.email.split("@")[0]).slice(0, 40);
   const text = (req.body.text || "").trim().slice(0, 240);
   if (!text) return res.status(400).json({ error: "Message cannot be empty." });
 
@@ -868,7 +904,7 @@ app.get("/api/admin/overview", requireAdmin, (req, res) => {
       vipCount: db.users.filter((u) => u.isVip).length,
       suspendedCount: db.users.filter((u) => u.suspended).length
     },
-    users: db.users,
+    users: db.users.map(sanitizeUser),
     media: db.media,
     auditLogs: db.auditLogs
   });
@@ -877,8 +913,9 @@ app.get("/api/admin/overview", requireAdmin, (req, res) => {
 app.get("/api/admin/users/search", requireAdmin, (req, res) => {
   const q = (req.query.q || "").trim().toLowerCase();
   const db = loadDb();
-  if (!q) return res.json({ users: db.users });
-  const users = db.users.filter((u) => {
+  const pool = db.users.map(sanitizeUser);
+  if (!q) return res.json({ users: pool });
+  const users = pool.filter((u) => {
     const status = u.suspended ? "suspended" : "active";
     const vip = u.isVip ? `vip ${(u.vipTier || "").toLowerCase()}` : "standard";
     return (
@@ -908,7 +945,7 @@ app.post("/api/admin/users/:id/strike", requireAdmin, (req, res) => {
 
   addAudit(db, req.admin.email, "CHANNEL_STRIKE_SUSPENDED", `Strike #${user.strikes} -> Suspended "${user.channelName}"`);
   saveDb(db);
-  res.json({ success: true, user });
+  res.json({ success: true, user: sanitizeUser(user) });
 });
 
 app.post("/api/admin/users/:id/unsuspend", requireAdmin, (req, res) => {
@@ -919,7 +956,7 @@ app.post("/api/admin/users/:id/unsuspend", requireAdmin, (req, res) => {
   user.suspendedReason = "";
   addAudit(db, req.admin.email, "CHANNEL_UNSUSPENDED", `Reinstated "${user.channelName}"`);
   saveDb(db);
-  res.json({ success: true, user });
+  res.json({ success: true, user: sanitizeUser(user) });
 });
 
 app.post("/api/admin/users/:id/vip", requireAdmin, (req, res) => {
@@ -932,12 +969,12 @@ app.post("/api/admin/users/:id/vip", requireAdmin, (req, res) => {
   if (isVip && !user.vipSince) user.vipSince = new Date().toISOString();
   addAudit(db, req.admin.email, isVip ? "VIP_GRANTED" : "VIP_REVOKED", `${user.channelName}`);
   saveDb(db);
-  res.json({ success: true, user });
+  res.json({ success: true, user: sanitizeUser(user) });
 });
 
 app.get(["/", "/admin"], (req, res) => res.sendFile(path.join(__dirname, "admin.html")));
 app.get(["/vip", "/vip-members"], (req, res) => res.sendFile(path.join(__dirname, "vip.html")));
-app.get("/frontend", (req, res) => {
+app.get(["/frontend", "/frontend/"], (req, res) => {
   if (fs.existsSync(path.join(FRONTEND_DIR, "index.html"))) {
     return res.sendFile(path.join(FRONTEND_DIR, "index.html"));
   }
