@@ -2,14 +2,25 @@ const API_BASE = window.location.origin.startsWith("http")
   ? window.location.origin
   : "http://localhost:3000";
 
+const THEME_STORAGE_KEY = "montune_theme_mode";
+
 let mediaList = [];
 let activeCreators = [];
 let vipDirectory = [];
+let liveStreams = [];
 let currentFilter = "all";
 let sonicSubFilter = "all";
 let searchTerm = "";
 let pulseIdx = 0;
 let activeTheaterMedia = null;
+let activeLiveStream = null;
+let localMediaStream = null;
+let screenShareStream = null;
+let isSharingScreen = false;
+let livePollTimer = null;
+let liveClockTimer = null;
+let liveSecondsElapsed = 0;
+let isResyncingUser = false;
 
 function esc(str) {
   return String(str ?? "")
@@ -29,10 +40,29 @@ function fmtTime(sec) {
     : `${m}:${String(r).padStart(2, "0")}`;
 }
 
+function formatLiveClock(secs) {
+  const m = String(Math.floor(secs / 60)).padStart(2, "0");
+  const s = String(secs % 60).padStart(2, "0");
+  return `${m}:${s}`;
+}
+
 function resolveAssetUrl(url) {
   if (!url) return "";
   if (url.startsWith("http") || url.startsWith("blob:")) return url;
   return `${API_BASE}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
+function applyThemeMode(mode) {
+  const cleanMode = mode === "bright" ? "bright" : "dark";
+  document.documentElement.setAttribute("data-theme", cleanMode);
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, cleanMode);
+  } catch (_) {}
+
+  const btn = document.getElementById("themeToggleBtn");
+  if (btn) {
+    btn.textContent = cleanMode === "bright" ? "🌙 Dark" : "☀ Bright";
+  }
 }
 
 function isGoogleChrome() {
@@ -43,6 +73,7 @@ function isGoogleChrome() {
 async function assistChromeEmailAutofill() {
   const emailInput = document.getElementById("accEmail");
   const hint = document.getElementById("chromeAutofillBadge");
+  if (!emailInput || !hint) return;
 
   if (!isGoogleChrome()) {
     hint.classList.add("hidden");
@@ -52,7 +83,6 @@ async function assistChromeEmailAutofill() {
   hint.classList.remove("hidden");
   emailInput.focus();
 
-  // Request saved Chrome credential if available
   if (navigator.credentials && navigator.credentials.get) {
     try {
       const cred = await navigator.credentials.get({ password: true, mediation: "optional" });
@@ -64,9 +94,7 @@ async function assistChromeEmailAutofill() {
           document.getElementById("accChannel").value = base;
         }
       }
-    } catch (_) {
-      // Fall back to Chrome's native email autofill dropdown
-    }
+    } catch (_) {}
   }
 }
 
@@ -94,7 +122,7 @@ function getFollowing() {
 function toggleFollow(email) {
   const user = getUser();
   if (!user) {
-    openAuthModal();
+    openAuthModal("login");
     return;
   }
   const list = getFollowing();
@@ -106,22 +134,42 @@ function toggleFollow(email) {
 }
 
 function openModal(id) {
-  document.getElementById(id).classList.remove("hidden");
+  document.getElementById(id)?.classList.remove("hidden");
 }
 
 function closeModal(id) {
-  document.getElementById(id).classList.add("hidden");
+  document.getElementById(id)?.classList.add("hidden");
 }
 
-function openAuthModal() {
+function setAuthModalTab(mode) {
+  const isLogin = mode !== "register";
+  const titleEl = document.getElementById("accountModalTitle");
+  const loginTab = document.getElementById("authTabLogin");
+  const regTab = document.getElementById("authTabRegister");
+  const loginForm = document.getElementById("loginForm");
+  const regForm = document.getElementById("accountForm");
+
+  if (titleEl) titleEl.textContent = isLogin ? "Login to MONTUNE" : "Create MONTUNE Account";
+  if (loginTab) loginTab.classList.toggle("active", isLogin);
+  if (regTab) regTab.classList.toggle("active", !isLogin);
+  if (loginForm) loginForm.classList.toggle("hidden", !isLogin);
+  if (regForm) regForm.classList.toggle("hidden", isLogin);
+}
+
+function openAuthModal(mode = "login") {
+  setAuthModalTab(mode);
   openModal("accountModal");
-  assistChromeEmailAutofill();
+  if (mode === "register") {
+    assistChromeEmailAutofill();
+  } else {
+    document.getElementById("loginEmail")?.focus();
+  }
 }
 
 function openProfileOrAuth() {
   const user = getUser();
   if (!user) {
-    openAuthModal();
+    openAuthModal("login");
     return;
   }
   document.getElementById("setDisplayName").value = user.name || "";
@@ -149,8 +197,17 @@ function openProfileOrAuth() {
 }
 
 function openUploadFlow() {
-  if (!getUser()) openAuthModal();
+  if (!getUser()) openAuthModal("login");
   else openModal("publishModal");
+}
+
+function openGoLiveFlow() {
+  if (!getUser()) {
+    openAuthModal("login");
+    return;
+  }
+  document.getElementById("goLiveError").textContent = "";
+  openModal("goLiveModal");
 }
 
 function navigateView(viewName) {
@@ -161,6 +218,7 @@ function navigateView(viewName) {
     v.classList.toggle("active", v.id === "view-" + viewName);
   });
   if (viewName === "pulse") renderPulse();
+  if (viewName === "live") fetchLiveStreams();
   if (viewName === "sonic") renderSonic();
   if (viewName === "circle") renderCircle();
   if (viewName === "vip") renderVipView();
@@ -174,7 +232,7 @@ function updateAccountHeader() {
   const badge = document.getElementById("headerAvatarInitial");
 
   if (!user) {
-    label.textContent = "Sign In";
+    label.textContent = "Login";
     img.classList.add("hidden");
     badge.classList.remove("hidden");
     badge.textContent = "M";
@@ -340,8 +398,8 @@ function renderStudio() {
   if (!user) {
     box.innerHTML = `
       <h2 style="margin:0 0 8px;">Creator Profile &amp; Channel Settings</h2>
-      <p class="muted" style="margin-bottom:14px;">Sign in to customize your profile photo, channel bio, Sonic likes, and playback settings.</p>
-      <button type="button" class="btn-gold-pill" onclick="openAuthModal()">Sign In Now</button>`;
+      <p class="muted" style="margin-bottom:14px;">Login to customize your profile photo, channel bio, Sonic likes, and playback settings.</p>
+      <button type="button" class="btn-gold-pill" onclick="openAuthModal('login')">Login Now</button>`;
     return;
   }
   const mine = mediaList.filter((m) => m.uploaderEmail === user.email);
@@ -454,292 +512,7 @@ window.removeMyUpload = async function (id) {
   await syncAllData();
 };
 
-// Auto-fill title & duration when selecting a local video or audio file
-document.getElementById("pubFile").addEventListener("change", (e) => {
-  const file = e.target.files && e.target.files[0];
-  if (!file) return;
-  document.getElementById("pubFileLabel").textContent = file.name;
-  const titleInput = document.getElementById("pubTitle");
-  if (!titleInput.value.trim()) {
-    titleInput.value = file.name.replace(/\.[^/.]+$/, "");
-  }
-  const url = URL.createObjectURL(file);
-  const probe = document.createElement(file.type.startsWith("audio/") ? "audio" : "video");
-  probe.preload = "metadata";
-  probe.onloadedmetadata = () => {
-    if (probe.duration && isFinite(probe.duration)) {
-      const secs = Math.min(7200, Math.max(1, Math.round(probe.duration)));
-      document.getElementById("pubDuration").value = secs;
-    }
-    URL.revokeObjectURL(url);
-  };
-  probe.src = url;
-});
-
-document.getElementById("accountForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const err = document.getElementById("accError");
-  err.textContent = "";
-
-  const res = await fetch(`${API_BASE}/api/frontend/users/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      name: document.getElementById("accName").value.trim(),
-      channelName: document.getElementById("accChannel").value.trim(),
-      email: document.getElementById("accEmail").value.trim(),
-      isVip: document.getElementById("accVip").checked,
-      vipTier: "Gold VIP"
-    })
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    err.textContent = data.error || "Sign-in failed.";
-    return;
-  }
-  setUser(data.user);
-  updateAccountHeader();
-  closeModal("accountModal");
-  await syncAllData();
-});
-
-// Live preview when user picks a new profile avatar photo
-document.getElementById("settingsAvatarInput").addEventListener("change", (e) => {
-  const file = e.target.files && e.target.files[0];
-  if (!file) return;
-  const img = document.getElementById("settingsAvatarPreview");
-  img.src = URL.createObjectURL(file);
-  img.classList.remove("hidden");
-  document.getElementById("settingsAvatarFallback").classList.add("hidden");
-});
-
-document.getElementById("profileSettingsForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const user = getUser();
-  if (!user) return;
-
-  const formData = new FormData();
-  formData.append("email", user.email);
-  formData.append("name", document.getElementById("setDisplayName").value.trim());
-  formData.append("channelName", document.getElementById("setChannelName").value.trim());
-  formData.append("bio", document.getElementById("setBio").value.trim());
-  formData.append("autoplay", document.getElementById("setAutoplay").checked);
-  formData.append("spatialSonic", document.getElementById("setSpatialSonic").checked);
-  formData.append("privateLikes", document.getElementById("setPrivateLikes").checked);
-  formData.append("isVip", document.getElementById("setVipStatus").checked);
-
-  const avatarFile = document.getElementById("settingsAvatarInput").files[0];
-  if (avatarFile) formData.append("avatarFile", avatarFile);
-
-  const res = await fetch(`${API_BASE}/api/frontend/users/profile`, {
-    method: "POST",
-    body: formData
-  });
-  const data = await res.json();
-  if (res.ok && data.user) {
-    setUser(data.user);
-    updateAccountHeader();
-    closeModal("profileSettingsModal");
-    await syncAllData();
-  }
-});
-
-document.getElementById("logoutCreatorBtn").addEventListener("click", () => {
-  setUser(null);
-  updateAccountHeader();
-  closeModal("profileSettingsModal");
-  renderEverything();
-});
-
-document.getElementById("publishForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const err = document.getElementById("pubError");
-  err.textContent = "";
-  const user = getUser();
-  if (!user) {
-    closeModal("publishModal");
-    openAuthModal();
-    return;
-  }
-
-  const durationSeconds = Number(document.getElementById("pubDuration").value);
-  if (durationSeconds > 7200) {
-    err.textContent = "Videos cannot exceed 2 hours (7200 seconds).";
-    return;
-  }
-
-  const formData = new FormData();
-  formData.append("uploaderEmail", user.email);
-  formData.append("title", document.getElementById("pubTitle").value.trim());
-  formData.append("description", document.getElementById("pubDesc").value.trim());
-  formData.append("type", document.getElementById("pubType").value);
-  formData.append("durationSeconds", String(durationSeconds));
-
-  const fInput = document.getElementById("pubFile");
-  if (fInput.files && fInput.files[0]) {
-    formData.append("mediaFile", fInput.files[0]);
-  }
-
-  const wrap = document.getElementById("uploadProgressWrap");
-  const fill = document.getElementById("uploadProgressFill");
-  const btn = document.getElementById("pubSubmitBtn");
-  wrap.classList.remove("hidden");
-  btn.disabled = true;
-
-  const xhr = new XMLHttpRequest();
-  xhr.open("POST", `${API_BASE}/api/frontend/media`);
-  xhr.upload.onprogress = (ev) => {
-    if (ev.lengthComputable) {
-      fill.style.width = `${Math.round((ev.loaded / ev.total) * 100)}%`;
-    }
-  };
-  xhr.onload = async () => {
-    wrap.classList.add("hidden");
-    fill.style.width = "0%";
-    btn.disabled = false;
-    if (xhr.status >= 400) {
-      try {
-        err.textContent = JSON.parse(xhr.responseText).error || "Upload blocked.";
-      } catch {
-        err.textContent = "Upload blocked.";
-      }
-      return;
-    }
-    document.getElementById("publishForm").reset();
-    document.getElementById("pubFileLabel").textContent = "Select Video or Audio File from Device";
-    closeModal("publishModal");
-    await syncAllData();
-  };
-  xhr.onerror = () => {
-    wrap.classList.add("hidden");
-    btn.disabled = false;
-    err.textContent = "Network error while uploading.";
-  };
-  xhr.send(formData);
-});
-
-function renderEverything() {
-  renderDiscover();
-  renderPulse();
-  renderSonic();
-  renderCircle();
-  renderVipView();
-  renderStudio();
-}
-
-async function syncAllData() {
-  const notice = document.getElementById("globalNotice");
-  try {
-    const [feedRes, vipRes] = await Promise.all([
-      fetch(`${API_BASE}/api/frontend/feed`),
-      fetch(`${API_BASE}/api/vip/members`)
-    ]);
-    const feed = await feedRes.json();
-    const vip = await vipRes.json();
-
-    mediaList = feed.media || [];
-    activeCreators = feed.creators || [];
-    vipDirectory = vip.vipMembers || [];
-
-    const user = getUser();
-    if (user && !activeCreators.find((c) => c.email === user.email)) {
-      notice.classList.remove("hidden");
-      notice.textContent = "Your channel is currently suspended due to an admin strike.";
-    } else {
-      notice.classList.add("hidden");
-    }
-    renderEverything();
-  } catch {
-    notice.classList.remove("hidden");
-    notice.textContent = "Start the backend server (node server.js) to sync live uploads and VIP members.";
-  }
-}
-
-document.querySelectorAll(".rail-btn[data-view]").forEach((btn) => {
-  btn.addEventListener("click", () => navigateView(btn.dataset.view));
-});
-
-document.querySelectorAll(".f-pill").forEach((pill) => {
-  pill.addEventListener("click", () => {
-    document.querySelectorAll(".f-pill").forEach((p) => p.classList.remove("active"));
-    pill.classList.add("active");
-    currentFilter = pill.dataset.filter;
-    renderDiscover();
-  });
-});
-
-document.getElementById("sonicAllBtn").addEventListener("click", () => {
-  sonicSubFilter = "all";
-  document.getElementById("sonicAllBtn").className = "btn-gold-pill";
-  document.getElementById("sonicLikedBtn").className = "btn-glass";
-  renderSonic();
-});
-
-document.getElementById("sonicLikedBtn").addEventListener("click", () => {
-  sonicSubFilter = "liked";
-  document.getElementById("sonicLikedBtn").className = "btn-gold-pill";
-  document.getElementById("sonicAllBtn").className = "btn-glass";
-  renderSonic();
-});
-
-document.getElementById("omniSearchInput").addEventListener("input", (e) => {
-  searchTerm = e.target.value.trim().toLowerCase();
-  renderDiscover();
-});
-
-document.getElementById("accountTriggerBtn").addEventListener("click", openProfileOrAuth);
-document.getElementById("topPublishBtn").addEventListener("click", openUploadFlow);
-document.getElementById("railPublishBtn").addEventListener("click", openUploadFlow);
-document.getElementById("pulsePrevBtn").addEventListener("click", () => {
-  pulseIdx -= 1;
-  renderPulse();
-});
-document.getElementById("pulseNextBtn").addEventListener("click", () => {
-  pulseIdx += 1;
-  renderPulse();
-});
-
-updateAccountHeader();
-syncAllData();
-(function attachSessionSyncAndEsc() {
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    document.querySelectorAll(".modal-backdrop:not(.hidden)").forEach((modal) => {
-      modal.classList.add("hidden");
-    });
-  });
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      syncAllData();
-    }
-  });
-})();
-// =========================================================
-// LIVE STREAMING LOGIC (YouTube / Facebook Live Style)
-// =========================================================
-let liveStreams = [];
-let activeLiveStream = null;
-let localMediaStream = null;
-let livePollTimer = null;
-let liveClockTimer = null;
-let liveSecondsElapsed = 0;
-
-function openGoLiveFlow() {
-  if (!getUser()) {
-    openAuthModal();
-    return;
-  }
-  document.getElementById("goLiveError").textContent = "";
-  openModal("goLiveModal");
-}
-
-function formatLiveClock(secs) {
-  const m = String(Math.floor(secs / 60)).padStart(2, "0");
-  const s = String(secs % 60).padStart(2, "0");
-  return `${m}:${s}`;
-}
-
+// Live Stream & Screen Share Functions
 function renderLiveChat(messages) {
   const feed = document.getElementById("liveChatFeed");
   if (!feed) return;
@@ -805,13 +578,60 @@ async function fetchLiveStreams() {
   } catch (_) {}
 }
 
+async function startScreenCapture() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    throw new Error("Screen sharing is not supported in this browser.");
+  }
+
+  const displayStream = await navigator.mediaDevices.getDisplayMedia({
+    video: { frameRate: { ideal: 30, max: 60 } },
+    audio: true
+  });
+
+  const combined = new MediaStream();
+  displayStream.getVideoTracks().forEach((track) => combined.addTrack(track));
+  if (localMediaStream) {
+    localMediaStream.getAudioTracks().forEach((track) => {
+      if (track.readyState === "live") combined.addTrack(track);
+    });
+  }
+  displayStream.getAudioTracks().forEach((track) => combined.addTrack(track));
+
+  const primaryVideoTrack = displayStream.getVideoTracks()[0];
+  if (primaryVideoTrack) {
+    primaryVideoTrack.addEventListener("ended", () => {
+      stopScreenCapture();
+    });
+  }
+
+  screenShareStream = displayStream;
+  isSharingScreen = true;
+  document.getElementById("liveCameraVideo").srcObject = combined;
+  const btn = document.getElementById("liveScreenShareBtn");
+  if (btn) btn.textContent = "🛑 Stop Screen Share";
+  return combined;
+}
+
+function stopScreenCapture() {
+  if (screenShareStream) {
+    screenShareStream.getTracks().forEach((t) => t.stop());
+    screenShareStream = null;
+  }
+  isSharingScreen = false;
+  const videoEl = document.getElementById("liveCameraVideo");
+  if (videoEl) {
+    videoEl.srcObject = localMediaStream || null;
+  }
+  const btn = document.getElementById("liveScreenShareBtn");
+  if (btn) btn.textContent = "🖥 Share Screen";
+}
+
 window.watchLiveStream = function (streamId) {
   const stream = liveStreams.find((s) => s.id === streamId);
   if (!stream) return;
   activeLiveStream = stream;
 
-  const box = document.getElementById("liveStudioActiveBox");
-  box.classList.remove("hidden");
+  document.getElementById("liveStudioActiveBox").classList.remove("hidden");
   document.getElementById("liveActiveTitle").textContent = stream.title;
   document.getElementById("liveActiveHost").textContent = `${stream.channelName} • ${stream.category}`;
   document.getElementById("liveLikeCount").textContent = stream.likes || 0;
@@ -822,31 +642,226 @@ window.watchLiveStream = function (streamId) {
   const isHost = user && user.email === stream.hostEmail;
   document.getElementById("liveMuteBtn").classList.toggle("hidden", !isHost);
   document.getElementById("liveCamToggleBtn").classList.toggle("hidden", !isHost);
+  document.getElementById("liveScreenShareBtn").classList.toggle("hidden", !isHost);
   document.getElementById("liveEndBtn").textContent = isHost ? "End Stream" : "Leave Stream";
 };
 
-document.getElementById("topGoLiveBtn")?.addEventListener("click", openGoLiveFlow);
+// Event Listeners
+document.getElementById("pubFile").addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  document.getElementById("pubFileLabel").textContent = file.name;
+  const titleInput = document.getElementById("pubTitle");
+  if (!titleInput.value.trim()) {
+    titleInput.value = file.name.replace(/\.[^/.]+$/, "");
+  }
+  const url = URL.createObjectURL(file);
+  const probe = document.createElement(file.type.startsWith("audio/") ? "audio" : "video");
+  probe.preload = "metadata";
+  probe.onloadedmetadata = () => {
+    if (probe.duration && isFinite(probe.duration)) {
+      const secs = Math.min(7200, Math.max(1, Math.round(probe.duration)));
+      document.getElementById("pubDuration").value = secs;
+    }
+    URL.revokeObjectURL(url);
+  };
+  probe.src = url;
+});
+
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById("loginError");
+  errEl.textContent = "";
+
+  const email = (document.getElementById("loginEmail").value || "").trim().toLowerCase();
+  const channelName = (document.getElementById("loginChannel").value || "").trim();
+  if (!email) {
+    errEl.textContent = "Please enter your email address.";
+    return;
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/frontend/users/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, channelName })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.user) {
+      errEl.textContent = data.error || "Unable to login.";
+      return;
+    }
+    setUser(data.user);
+    updateAccountHeader();
+    closeModal("accountModal");
+    await syncAllData();
+  } catch (err) {
+    errEl.textContent = err?.message || "Network error during login.";
+  }
+});
+
+document.getElementById("accountForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = document.getElementById("accError");
+  err.textContent = "";
+
+  const res = await fetch(`${API_BASE}/api/frontend/users/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: document.getElementById("accName").value.trim(),
+      channelName: document.getElementById("accChannel").value.trim(),
+      email: document.getElementById("accEmail").value.trim(),
+      isVip: document.getElementById("accVip").checked,
+      vipTier: "Gold VIP"
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    err.textContent = data.error || "Sign-in failed.";
+    return;
+  }
+  setUser(data.user);
+  updateAccountHeader();
+  closeModal("accountModal");
+  await syncAllData();
+});
+
+document.getElementById("settingsAvatarInput").addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const img = document.getElementById("settingsAvatarPreview");
+  img.src = URL.createObjectURL(file);
+  img.classList.remove("hidden");
+  document.getElementById("settingsAvatarFallback").classList.add("hidden");
+});
+
+document.getElementById("profileSettingsForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const user = getUser();
+  if (!user) return;
+
+  const formData = new FormData();
+  formData.append("email", user.email);
+  formData.append("name", document.getElementById("setDisplayName").value.trim());
+  formData.append("channelName", document.getElementById("setChannelName").value.trim());
+  formData.append("bio", document.getElementById("setBio").value.trim());
+  formData.append("autoplay", document.getElementById("setAutoplay").checked);
+  formData.append("spatialSonic", document.getElementById("setSpatialSonic").checked);
+  formData.append("privateLikes", document.getElementById("setPrivateLikes").checked);
+  formData.append("isVip", document.getElementById("setVipStatus").checked);
+
+  const avatarFile = document.getElementById("settingsAvatarInput").files[0];
+  if (avatarFile) formData.append("avatarFile", avatarFile);
+
+  const res = await fetch(`${API_BASE}/api/frontend/users/profile`, {
+    method: "POST",
+    body: formData
+  });
+  const data = await res.json();
+  if (res.ok && data.user) {
+    setUser(data.user);
+    updateAccountHeader();
+    closeModal("profileSettingsModal");
+    await syncAllData();
+  }
+});
+
+document.getElementById("logoutCreatorBtn").addEventListener("click", () => {
+  setUser(null);
+  updateAccountHeader();
+  closeModal("profileSettingsModal");
+  renderEverything();
+});
+
+document.getElementById("publishForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const err = document.getElementById("pubError");
+  err.textContent = "";
+  const user = getUser();
+  if (!user) {
+    closeModal("publishModal");
+    openAuthModal("login");
+    return;
+  }
+
+  const durationSeconds = Number(document.getElementById("pubDuration").value);
+  if (durationSeconds > 7200) {
+    err.textContent = "Videos cannot exceed 2 hours (7200 seconds).";
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("uploaderEmail", user.email);
+  formData.append("title", document.getElementById("pubTitle").value.trim());
+  formData.append("description", document.getElementById("pubDesc").value.trim());
+  formData.append("type", document.getElementById("pubType").value);
+  formData.append("durationSeconds", String(durationSeconds));
+
+  const fInput = document.getElementById("pubFile");
+  if (fInput.files && fInput.files[0]) {
+    formData.append("mediaFile", fInput.files[0]);
+  }
+
+  const wrap = document.getElementById("uploadProgressWrap");
+  const fill = document.getElementById("uploadProgressFill");
+  const btn = document.getElementById("pubSubmitBtn");
+  wrap.classList.remove("hidden");
+  btn.disabled = true;
+
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", `${API_BASE}/api/frontend/media`);
+  xhr.upload.onprogress = (ev) => {
+    if (ev.lengthComputable) {
+      fill.style.width = `${Math.round((ev.loaded / ev.total) * 100)}%`;
+    }
+  };
+  xhr.onload = async () => {
+    wrap.classList.add("hidden");
+    fill.style.width = "0%";
+    btn.disabled = false;
+    if (xhr.status >= 400) {
+      try {
+        err.textContent = JSON.parse(xhr.responseText).error || "Upload blocked.";
+      } catch {
+        err.textContent = "Upload blocked.";
+      }
+      return;
+    }
+    document.getElementById("publishForm").reset();
+    document.getElementById("pubFileLabel").textContent = "Select Video or Audio File from Device";
+    closeModal("publishModal");
+    await syncAllData();
+  };
+  xhr.onerror = () => {
+    wrap.classList.add("hidden");
+    btn.disabled = false;
+    err.textContent = "Network error while uploading.";
+  };
+  xhr.send(formData);
+});
 
 document.getElementById("goLiveForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const user = getUser();
-  if (!user) return openAuthModal();
+  if (!user) return openAuthModal("login");
 
   const err = document.getElementById("goLiveError");
   err.textContent = "";
 
   const wantCam = document.getElementById("liveEnableCam").checked;
+  const wantScreen = document.getElementById("liveEnableScreen").checked;
   const wantMic = document.getElementById("liveEnableMic").checked;
 
   try {
     if (wantCam || wantMic) {
       localMediaStream = await navigator.mediaDevices.getUserMedia({
-        video: wantCam,
+        video: wantCam && !wantScreen,
         audio: wantMic
       });
     }
-  } catch (mediaErr) {
-    err.textContent = "Camera/Mic permission denied. Allow access in Chrome or uncheck Camera/Mic to start audio-less live room.";
+  } catch (_) {
+    err.textContent = "Camera/Mic permission denied. Allow access in Chrome or uncheck Camera/Mic.";
     return;
   }
 
@@ -874,12 +889,19 @@ document.getElementById("goLiveForm")?.addEventListener("submit", async (e) => {
     videoEl.srcObject = localMediaStream;
   }
 
+  if (wantScreen) {
+    try {
+      await startScreenCapture();
+    } catch (_) {}
+  }
+
   document.getElementById("liveStudioActiveBox").classList.remove("hidden");
   document.getElementById("liveActiveTitle").textContent = activeLiveStream.title;
   document.getElementById("liveActiveHost").textContent = `${activeLiveStream.channelName} • LIVE NOW`;
   document.getElementById("liveLikeCount").textContent = "0";
   document.getElementById("liveMuteBtn").classList.remove("hidden");
   document.getElementById("liveCamToggleBtn").classList.remove("hidden");
+  document.getElementById("liveScreenShareBtn").classList.remove("hidden");
   document.getElementById("liveEndBtn").textContent = "End Stream";
   renderLiveChat(activeLiveStream.chat);
 
@@ -907,6 +929,18 @@ document.getElementById("liveCamToggleBtn")?.addEventListener("click", () => {
   if (!track) return;
   track.enabled = !track.enabled;
   document.getElementById("liveCamToggleBtn").textContent = track.enabled ? "📷 Camera Off" : "📷 Camera On";
+});
+
+document.getElementById("liveScreenShareBtn")?.addEventListener("click", async () => {
+  try {
+    if (!isSharingScreen) {
+      await startScreenCapture();
+    } else {
+      stopScreenCapture();
+    }
+  } catch (err) {
+    alert(err?.message || "Unable to share screen.");
+  }
 });
 
 document.getElementById("liveReactBtn")?.addEventListener("click", async () => {
@@ -945,6 +979,7 @@ document.getElementById("liveChatForm")?.addEventListener("submit", async (e) =>
 });
 
 document.getElementById("liveEndBtn")?.addEventListener("click", async () => {
+  stopScreenCapture();
   const user = getUser();
   if (activeLiveStream && user && user.email === activeLiveStream.hostEmail) {
     await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(activeLiveStream.id)}/end`, {
@@ -964,198 +999,137 @@ document.getElementById("liveEndBtn")?.addEventListener("click", async () => {
   await fetchLiveStreams();
 });
 
-// Hook Live rail button & auto-refresh active streams every 4s
-document.querySelector('.rail-btn[data-view="live"]')?.addEventListener("click", () => {
-  navigateView("live");
-  fetchLiveStreams();
-});
-
-fetchLiveStreams();
-livePollTimer = setInterval(fetchLiveStreams, 4000);
-// =========================================================
-// LIVE SCREEN SHARE (getDisplayMedia)
-// =========================================================
-let screenShareStream = null;
-let isSharingScreen = false;
-
-async function startScreenCapture() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-    throw new Error("Screen sharing is not supported in this browser.");
-  }
-
-  const displayStream = await navigator.mediaDevices.getDisplayMedia({
-    video: { frameRate: { ideal: 30, max: 60 } },
-    audio: true
-  });
-
-  const combined = new MediaStream();
-  displayStream.getVideoTracks().forEach((track) => combined.addTrack(track));
-
-  // Preserve mic track from existing localMediaStream if present, else use display audio
-  if (localMediaStream) {
-    localMediaStream.getAudioTracks().forEach((track) => {
-      if (track.readyState === "live") combined.addTrack(track);
-    });
-  }
-  displayStream.getAudioTracks().forEach((track) => combined.addTrack(track));
-
-  const primaryVideoTrack = displayStream.getVideoTracks()[0];
-  if (primaryVideoTrack) {
-    primaryVideoTrack.addEventListener("ended", () => {
-      stopScreenCapture();
-    });
-  }
-
-  screenShareStream = displayStream;
-  isSharingScreen = true;
-  document.getElementById("liveCameraVideo").srcObject = combined;
-  const btn = document.getElementById("liveScreenShareBtn");
-  if (btn) btn.textContent = "🛑 Stop Screen Share";
-  return combined;
+function renderEverything() {
+  renderDiscover();
+  renderPulse();
+  renderSonic();
+  renderCircle();
+  renderVipView();
+  renderStudio();
 }
 
-function stopScreenCapture() {
-  if (screenShareStream) {
-    screenShareStream.getTracks().forEach((t) => t.stop());
-    screenShareStream = null;
-  }
-  isSharingScreen = false;
-
-  const videoEl = document.getElementById("liveCameraVideo");
-  if (videoEl) {
-    videoEl.srcObject = localMediaStream || null;
-  }
-  const btn = document.getElementById("liveScreenShareBtn");
-  if (btn) btn.textContent = "🖥 Share Screen";
-}
-
-document.getElementById("liveScreenShareBtn")?.addEventListener("click", async () => {
+async function syncAllData() {
+  const notice = document.getElementById("globalNotice");
   try {
-    if (!isSharingScreen) {
-      await startScreenCapture();
-    } else {
-      stopScreenCapture();
-    }
-  } catch (err) {
-    alert(err?.message || "Unable to share screen.");
-  }
-});
+    const [feedRes, vipRes] = await Promise.all([
+      fetch(`${API_BASE}/api/frontend/feed`),
+      fetch(`${API_BASE}/api/vip/members`)
+    ]);
+    const feed = await feedRes.json();
+    const vip = await vipRes.json();
 
-// When starting from Go Live modal with "Share Screen Instead of Camera" checked
-const liveGoFormEl = document.getElementById("goLiveForm");
-if (liveGoFormEl) {
-  liveGoFormEl.addEventListener(
-    "submit",
-    async (e) => {
-      const shareChecked = document.getElementById("liveEnableScreen")?.checked;
-      if (!shareChecked) return;
-      // Let the existing handler create the stream, then attach display capture
-      setTimeout(async () => {
-        if (activeLiveStream) {
-          try {
-            await startScreenCapture();
-          } catch (_) {}
-        }
-      }, 350);
-    },
-    true
-  );
-}
+    mediaList = feed.media || [];
+    activeCreators = feed.creators || [];
+    vipDirectory = vip.vipMembers || [];
 
-// Clean up screen capture when stream ends
-const liveEndButtonEl = document.getElementById("liveEndBtn");
-if (liveEndButtonEl) {
-  liveEndButtonEl.addEventListener("click", () => {
-    stopScreenCapture();
-  });
-}
-// =========================================================
-// BRIGHT / DARK THEME TOGGLE + EXPLICIT LOGIN FLOW
-// =========================================================
-const THEME_STORAGE_KEY = "montune_theme_mode";
-
-function applyThemeMode(mode) {
-  const cleanMode = mode === "bright" ? "bright" : "dark";
-  document.documentElement.setAttribute("data-theme", cleanMode);
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, cleanMode);
-  } catch (_) {}
-
-  const btn = document.getElementById("themeToggleBtn");
-  if (btn) {
-    btn.textContent = cleanMode === "bright" ? "🌙 Dark" : "☀ Bright";
-  }
-}
-
-function setAuthModalTab(mode) {
-  const isLogin = mode !== "register";
-  const titleEl = document.getElementById("accountModalTitle");
-  const loginTab = document.getElementById("authTabLogin");
-  const regTab = document.getElementById("authTabRegister");
-  const loginForm = document.getElementById("loginForm");
-  const regForm = document.getElementById("accountForm");
-
-  if (titleEl) titleEl.textContent = isLogin ? "Login to MONTUNE" : "Create MONTUNE Account";
-  if (loginTab) loginTab.classList.toggle("active", isLogin);
-  if (regTab) regTab.classList.toggle("active", !isLogin);
-  if (loginForm) loginForm.classList.toggle("hidden", !isLogin);
-  if (regForm) regForm.classList.toggle("hidden", isLogin);
-}
-
-// Initialize theme on load
-(function initThemeAndLogin() {
-  let savedTheme = "dark";
-  try {
-    savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "dark";
-  } catch (_) {}
-  applyThemeMode(savedTheme);
-
-  document.getElementById("themeToggleBtn")?.addEventListener("click", () => {
-    const current = document.documentElement.getAttribute("data-theme") || "dark";
-    applyThemeMode(current === "dark" ? "bright" : "dark");
-  });
-
-  document.getElementById("authTabLogin")?.addEventListener("click", () => setAuthModalTab("login"));
-  document.getElementById("authTabRegister")?.addEventListener("click", () => setAuthModalTab("register"));
-
-  const loginForm = document.getElementById("loginForm");
-  if (loginForm) {
-    loginForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const errEl = document.getElementById("loginError");
-      if (errEl) errEl.textContent = "";
-
-      const email = (document.getElementById("loginEmail")?.value || "").trim().toLowerCase();
-      const channelName = (document.getElementById("loginChannel")?.value || "").trim();
-      if (!email) {
-        if (errEl) errEl.textContent = "Please enter your email address.";
-        return;
-      }
-
-      try {
-        const res = await fetch("/api/frontend/users/login", {
+    const user = getUser();
+    if (user) {
+      const matchedCreator = activeCreators.find((c) => c.email === user.email);
+      if (matchedCreator && matchedCreator.suspended) {
+        notice.classList.remove("hidden");
+        notice.textContent = `Your channel is currently suspended (${matchedCreator.suspendedReason || "Admin Strike"}).`;
+      } else if (!matchedCreator && !isResyncingUser) {
+        notice.classList.add("hidden");
+        isResyncingUser = true;
+        fetch(`${API_BASE}/api/frontend/users/register`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, channelName })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.user) {
-          if (errEl) errEl.textContent = data.error || "Unable to login.";
-          return;
-        }
-
-        if (typeof saveUser === "function") {
-          saveUser(data.user);
-        } else {
-          localStorage.setItem("montune_user", JSON.stringify(data.user));
-        }
-
-        closeModal("accountModal");
-        if (typeof syncAccountUI === "function") syncAccountUI();
-        if (typeof loadFeed === "function") await loadFeed();
-      } catch (err) {
-        if (errEl) errEl.textContent = err?.message || "Network error during login.";
+          body: JSON.stringify({
+            name: user.name || user.email.split("@")[0],
+            channelName: user.channelName || user.email.split("@")[0],
+            email: user.email,
+            isVip: Boolean(user.isVip),
+            vipTier: user.vipTier || "Gold VIP"
+          })
+        })
+          .catch(() => {})
+          .finally(() => {
+            isResyncingUser = false;
+          });
+      } else {
+        notice.classList.add("hidden");
       }
-    });
+    } else {
+      notice.classList.add("hidden");
+    }
+    renderEverything();
+  } catch {
+    notice.classList.remove("hidden");
+    notice.textContent = "Start the backend server (node server.js) to sync live uploads and VIP members.";
   }
-})();
+}
+
+document.querySelectorAll(".rail-btn[data-view]").forEach((btn) => {
+  btn.addEventListener("click", () => navigateView(btn.dataset.view));
+});
+
+document.querySelectorAll(".f-pill").forEach((pill) => {
+  pill.addEventListener("click", () => {
+    document.querySelectorAll(".f-pill").forEach((p) => p.classList.remove("active"));
+    pill.classList.add("active");
+    currentFilter = pill.dataset.filter;
+    renderDiscover();
+  });
+});
+
+document.getElementById("sonicAllBtn").addEventListener("click", () => {
+  sonicSubFilter = "all";
+  document.getElementById("sonicAllBtn").className = "btn-gold-pill";
+  document.getElementById("sonicLikedBtn").className = "btn-glass";
+  renderSonic();
+});
+
+document.getElementById("sonicLikedBtn").addEventListener("click", () => {
+  sonicSubFilter = "liked";
+  document.getElementById("sonicLikedBtn").className = "btn-gold-pill";
+  document.getElementById("sonicAllBtn").className = "btn-glass";
+  renderSonic();
+});
+
+document.getElementById("omniSearchInput").addEventListener("input", (e) => {
+  searchTerm = e.target.value.trim().toLowerCase();
+  renderDiscover();
+});
+
+document.getElementById("themeToggleBtn")?.addEventListener("click", () => {
+  const current = document.documentElement.getAttribute("data-theme") || "dark";
+  applyThemeMode(current === "dark" ? "bright" : "dark");
+});
+
+document.getElementById("authTabLogin")?.addEventListener("click", () => setAuthModalTab("login"));
+document.getElementById("authTabRegister")?.addEventListener("click", () => setAuthModalTab("register"));
+document.getElementById("accountTriggerBtn").addEventListener("click", openProfileOrAuth);
+document.getElementById("topGoLiveBtn")?.addEventListener("click", openGoLiveFlow);
+document.getElementById("topPublishBtn").addEventListener("click", openUploadFlow);
+document.getElementById("railPublishBtn").addEventListener("click", openUploadFlow);
+document.getElementById("pulsePrevBtn").addEventListener("click", () => {
+  pulseIdx -= 1;
+  renderPulse();
+});
+document.getElementById("pulseNextBtn").addEventListener("click", () => {
+  pulseIdx += 1;
+  renderPulse();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  document.querySelectorAll(".modal-overlay:not(.hidden)").forEach((modal) => {
+    modal.classList.add("hidden");
+  });
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    syncAllData();
+  }
+});
+
+let savedTheme = "dark";
+try {
+  savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "dark";
+} catch (_) {}
+applyThemeMode(savedTheme);
+updateAccountHeader();
+syncAllData();
+fetchLiveStreams();
+livePollTimer = setInterval(fetchLiveStreams, 4000);
