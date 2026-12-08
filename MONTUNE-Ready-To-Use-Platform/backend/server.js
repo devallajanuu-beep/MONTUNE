@@ -148,7 +148,6 @@ function classifyMailerError(err) {
   };
 }
 
-// Password hashing helpers (salted scryptSync)
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(String(password), salt, 64).toString("hex");
@@ -588,7 +587,6 @@ app.get("/api/frontend/users/me", requireUserSession, (req, res) => {
   return res.json({ success: true, user: sanitizeUser(req.currentUser) });
 });
 
-// Update Creator Profile Photo, Channel Details & Settings (Requires Individual Session Token)
 app.post("/api/frontend/users/profile", requireUserSession, upload.single("avatarFile"), (req, res) => {
   const db = loadDb();
   const user = db.users.find((u) => u.email === req.currentUser.email);
@@ -626,7 +624,6 @@ app.post("/api/frontend/users/profile", requireUserSession, upload.single("avata
   res.json({ success: true, user: sanitizeUser(user) });
 });
 
-// Individual User Workspace Feed (Requires Authenticated Session)
 app.get("/api/frontend/feed", requireUserSession, (req, res) => {
   const db = loadDb();
   const suspendedEmails = new Set(db.users.filter((u) => u.suspended).map((u) => u.email));
@@ -637,7 +634,6 @@ app.get("/api/frontend/feed", requireUserSession, (req, res) => {
   });
 });
 
-// Frontend Media Publish (Requires Individual Session Token)
 app.post("/api/frontend/media", requireUserSession, upload.single("mediaFile"), (req, res) => {
   const title = (req.body.title || "").trim();
   const description = (req.body.description || "").trim();
@@ -687,7 +683,6 @@ app.post("/api/frontend/media", requireUserSession, upload.single("mediaFile"), 
   res.json({ success: true, item });
 });
 
-// Toggle Like & Sync with Logged-In Creator's Liked Library
 app.post("/api/frontend/media/:id/like", requireUserSession, (req, res) => {
   const db = loadDb();
   const item = db.media.find((m) => m.id === req.params.id);
@@ -714,7 +709,6 @@ app.post("/api/frontend/media/:id/like", requireUserSession, (req, res) => {
   res.json({ success: true, likes: item.likes, likedMediaIds });
 });
 
-// Strict Removal Rule: Only original uploader (with valid session) OR logged-in Admin can remove
 app.delete("/api/media/:id", (req, res) => {
   const db = loadDb();
   const idx = db.media.findIndex((m) => m.id === req.params.id);
@@ -743,7 +737,6 @@ app.delete("/api/media/:id", (req, res) => {
   res.json({ success: true });
 });
 
-// VIP Members API
 app.get("/api/vip/members", (req, res) => {
   const db = loadDb();
   const vipMembers = db.users
@@ -770,6 +763,7 @@ function getOrCreateSignaling(streamId) {
   if (!liveSignalingMap.has(streamId)) {
     liveSignalingMap.set(streamId, {
       hostOffer: null,
+      offerVersion: 0,
       hostCandidates: [],
       viewers: new Map()
     });
@@ -899,8 +893,9 @@ app.post("/api/frontend/live/:id/signal/host-offer", requireUserSession, (req, r
   }
   const sig = getOrCreateSignaling(stream.id);
   sig.hostOffer = req.body.offer || null;
+  sig.offerVersion += 1;
   sig.hostCandidates = [];
-  res.json({ success: true });
+  res.json({ success: true, offerVersion: sig.offerVersion });
 });
 
 app.post("/api/frontend/live/:id/signal/host-candidate", requireUserSession, (req, res) => {
@@ -925,6 +920,7 @@ app.post("/api/frontend/live/:id/signal/viewer-join", requireUserSession, (req, 
     success: true,
     viewerId,
     hostOffer: sig.hostOffer,
+    offerVersion: sig.offerVersion,
     hostCandidates: sig.hostCandidates
   });
 });
@@ -974,7 +970,13 @@ app.get("/api/frontend/live/:id/signal/viewer-poll", requireUserSession, (req, r
   const vEntry = sig.viewers.get(viewerId);
   if (!vEntry) return res.json({ success: true, candidates: [] });
   const candidates = vEntry.toViewerCandidates.splice(0, vEntry.toViewerCandidates.length);
-  res.json({ success: true, hostOffer: sig.hostOffer, candidates });
+  res.json({
+    success: true,
+    hostOffer: sig.hostOffer,
+    offerVersion: sig.offerVersion,
+    hostCandidates: sig.hostCandidates,
+    candidates
+  });
 });
 
 // Admin-Only Endpoints

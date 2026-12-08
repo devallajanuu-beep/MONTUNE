@@ -39,6 +39,7 @@ let hostSignalTimer = null;
 let viewerPeerConnection = null;
 let viewerPollTimer = null;
 let activeViewerId = null;
+let appliedOfferVersion = 0;
 
 function esc(str) {
   return String(str ?? "")
@@ -632,7 +633,10 @@ async function syncTracksToHostPeers() {
   const stream = getCurrentBroadcastStream();
   if (!stream) return;
   const videoEl = document.getElementById("liveCameraVideo");
-  if (videoEl) videoEl.srcObject = stream;
+  if (videoEl) {
+    videoEl.srcObject = stream;
+    videoEl.play().catch(() => {});
+  }
 
   for (const [, pc] of hostPeerConnections.entries()) {
     const senders = pc.getSenders();
@@ -649,7 +653,7 @@ async function syncTracksToHostPeers() {
 
 async function publishHostWebRtcOffer(streamId) {
   hostMasterStream = getCurrentBroadcastStream();
-  if (!hostMasterStream) return;
+  if (!hostMasterStream || hostMasterStream.getTracks().length === 0) return;
 
   const pc = new RTCPeerConnection(RTC_CONFIG);
   hostMasterStream.getTracks().forEach((track) => pc.addTrack(track, hostMasterStream));
@@ -723,22 +727,9 @@ async function publishHostWebRtcOffer(streamId) {
   }, 1500);
 }
 
-async function joinGlobalLiveAsViewer(streamId) {
+async function applyHostOfferToViewerPeer(streamId, offer, candidates) {
+  if (!offer) return;
   stopViewerWebRtc();
-  activeViewerId = "vw_" + Math.random().toString(36).slice(2, 10);
-
-  const joinRes = await fetch(
-    `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-join`,
-    {
-      method: "POST",
-      headers: authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ viewerId: activeViewerId })
-    }
-  ).catch(() => null);
-
-  if (!joinRes || !joinRes.ok) return;
-  const joinData = await joinRes.json();
-  if (!joinData.hostOffer) return;
 
   const pc = new RTCPeerConnection(RTC_CONFIG);
   viewerPeerConnection = pc;
@@ -748,12 +739,20 @@ async function joinGlobalLiveAsViewer(streamId) {
   if (videoEl) {
     videoEl.srcObject = remoteStream;
     videoEl.muted = true;
+    videoEl.playsInline = true;
     videoEl.play().catch(() => {});
   }
 
   pc.ontrack = (ev) => {
-    ev.streams[0]?.getTracks().forEach((t) => remoteStream.addTrack(t));
-    if (ev.track) remoteStream.addTrack(ev.track);
+    if (ev.streams && ev.streams[0]) {
+      ev.streams[0].getTracks().forEach((t) => {
+        if (!remoteStream.getTracks().some((existing) => existing.id === t.id)) {
+          remoteStream.addTrack(t);
+        }
+      });
+    } else if (ev.track) {
+      remoteStream.addTrack(ev.track);
+    }
     if (videoEl) {
       videoEl.srcObject = remoteStream;
       videoEl.play().catch(() => {});
@@ -770,8 +769,8 @@ async function joinGlobalLiveAsViewer(streamId) {
     }
   };
 
-  await pc.setRemoteDescription(new RTCSessionDescription(joinData.hostOffer));
-  for (const c of joinData.hostCandidates || []) {
+  await pc.setRemoteDescription(new RTCSessionDescription(offer));
+  for (const c of candidates || []) {
     try {
       await pc.addIceCandidate(new RTCIceCandidate(c));
     } catch (_) {}
@@ -785,6 +784,29 @@ async function joinGlobalLiveAsViewer(streamId) {
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ viewerId: activeViewerId, answer: pc.localDescription })
   }).catch(() => {});
+}
+
+async function joinGlobalLiveAsViewer(streamId) {
+  stopViewerWebRtc();
+  appliedOfferVersion = 0;
+  activeViewerId = "vw_" + Math.random().toString(36).slice(2, 10);
+
+  const joinRes = await fetch(
+    `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-join`,
+    {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ viewerId: activeViewerId })
+    }
+  ).catch(() => null);
+
+  if (!joinRes || !joinRes.ok) return;
+  const joinData = await joinRes.json();
+
+  if (joinData.hostOffer) {
+    appliedOfferVersion = joinData.offerVersion || 1;
+    await applyHostOfferToViewerPeer(streamId, joinData.hostOffer, joinData.hostCandidates || []);
+  }
 
   clearInterval(viewerPollTimer);
   viewerPollTimer = setInterval(async () => {
@@ -795,10 +817,16 @@ async function joinGlobalLiveAsViewer(streamId) {
         { headers: authHeaders() }
       );
       const data = await res.json();
-      for (const c of data.candidates || []) {
-        try {
-          await pc.addIceCandidate(new RTCIceCandidate(c));
-        } catch (_) {}
+      if (data.hostOffer && (data.offerVersion || 0) > appliedOfferVersion) {
+        appliedOfferVersion = data.offerVersion || 1;
+        await applyHostOfferToViewerPeer(streamId, data.hostOffer, data.hostCandidates || []);
+      }
+      if (viewerPeerConnection) {
+        for (const c of data.candidates || []) {
+          try {
+            await viewerPeerConnection.addIceCandidate(new RTCIceCandidate(c));
+          } catch (_) {}
+        }
       }
     } catch (_) {}
   }, 1500);
@@ -882,6 +910,9 @@ async function stopScreenCapture() {
   const btn = document.getElementById("liveScreenShareBtn");
   if (btn) btn.textContent = "🖥 Share Screen";
   await syncTracksToHostPeers();
+  if (activeLiveStream?.id) {
+    await publishHostWebRtcOffer(activeLiveStream.id);
+  }
 }
 
 window.watchLiveStream = function (streamId) {
@@ -1282,15 +1313,17 @@ document.getElementById("goLiveForm")?.addEventListener("submit", async (e) => {
   closeModal("goLiveModal");
   navigateView("live");
 
-  const videoEl = document.getElementById("liveCameraVideo");
-  if (localMediaStream) {
-    videoEl.srcObject = localMediaStream;
-  }
-
   if (wantScreen) {
     try {
       await startScreenCapture();
     } catch (_) {}
+  }
+
+  const broadcastStream = getCurrentBroadcastStream();
+  const videoEl = document.getElementById("liveCameraVideo");
+  if (videoEl && broadcastStream) {
+    videoEl.srcObject = broadcastStream;
+    videoEl.play().catch(() => {});
   }
 
   document.getElementById("liveStudioActiveBox").classList.remove("hidden");
