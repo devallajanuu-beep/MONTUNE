@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONTUNE — Cinema, Pulse Shorts, Spatial Audio &amp; VIP Creators</title>
+  <title>MONTUNE — Cinema, Pulse Shorts, Spatial Audio & VIP Creators</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -62,6 +62,10 @@
           <span class="rail-ico">⚡</span>
           <span class="rail-lbl">Pulse</span>
         </button>
+        <button type="button" class="rail-btn" data-view="live" title="Live Streams">
+          <span class="rail-ico" style="color:#ef4444;">●</span>
+          <span class="rail-lbl">Live</span>
+        </button>
         <button type="button" class="rail-btn" data-view="sonic" title="Sonic Music & Liked Tracks">
           <span class="rail-ico">♫</span>
           <span class="rail-lbl">Sonic</span>
@@ -100,8 +104,9 @@
         </div>
 
         <div class="header-controls">
+          <button type="button" id="topGoLiveBtn" class="btn-live-pill">● Go Live</button>
           <button type="button" id="topPublishBtn" class="btn-gold-pill">+ Create / Upload</button>
-          <a href="http://localhost:3000/vip" target="_blank" class="btn-vip-pill">★ VIP Lounge</a>
+          <a href="/vip" target="_blank" class="btn-vip-pill">★ VIP Lounge</a>
           <button type="button" id="accountTriggerBtn" class="btn-account-pill">
             <img id="headerAvatarImg" src="" alt="" class="header-avatar hidden" />
             <span id="headerAvatarInitial" class="header-avatar-badge">M</span>
@@ -117,21 +122,22 @@
         <div class="spotlight-hero">
           <div class="spotlight-copy">
             <div class="kicker-badge">NEXT-GEN CREATOR STAGE</div>
-            <h1>Stream Cinema up to 2 Hours, Vertical Pulse &amp; Lossless Sonic</h1>
+            <h1>Stream Cinema up to 2 Hours, Vertical Pulse & Lossless Sonic</h1>
             <p>Built for independent creators and VIP patrons—zero clutter, instant creator ownership, and live backend governance.</p>
             <div class="hero-cta-row">
+              <button type="button" class="btn-live-pill" onclick="openGoLiveFlow()">● Go Live Now</button>
               <button type="button" class="btn-gold-pill" onclick="openUploadFlow()">+ Upload Video or Track</button>
               <button type="button" class="btn-glass" onclick="navigateView('pulse')">Enter Vertical Pulse ⚡</button>
-              <button type="button" class="btn-glass" onclick="openProfileOrAuth()">⚙ Profile &amp; Settings</button>
+              <button type="button" class="btn-glass" onclick="openProfileOrAuth()">⚙ Profile & Settings</button>
             </div>
           </div>
 
           <div class="filter-pills" id="discoverFilterRow">
             <button type="button" class="f-pill active" data-filter="all">All Releases</button>
-            <button type="button" class="f-pill" data-filter="video">Cinema (&ge; 1:30)</button>
-            <button type="button" class="f-pill" data-filter="short">Pulse Shorts (&lt; 1:30)</button>
+            <button type="button" class="f-pill" data-filter="video">Cinema (≥ 1:30)</button>
+            <button type="button" class="f-pill" data-filter="short">Pulse Shorts (< 1:30)</button>
             <button type="button" class="f-pill" data-filter="music">Sonic Music</button>
-            <button type="button" class="f-pill" data-filter="liked">♥ My Liked Sonic &amp; Videos</button>
+            <button type="button" class="f-pill" data-filter="liked">♥ My Liked Sonic & Videos</button>
           </div>
         </div>
 
@@ -142,7 +148,7 @@
       <section id="view-pulse" class="stage-view">
         <div class="view-topbar">
           <div>
-            <h2>Pulse — Vertical Shorts (&lt; 1:30)</h2>
+            <h2>Pulse — Vertical Shorts (< 1:30)</h2>
             <p class="muted">Swipe or step through ultra-crisp vertical releases under 90 seconds.</p>
           </div>
           <div class="pulse-steppers">
@@ -153,11 +159,59 @@
         <div id="pulseViewport" class="pulse-viewport"></div>
       </section>
 
-      <!-- VIEW 3: SONIC MUSIC & LIKED TRACKS -->
+      <!-- VIEW 3: LIVE STREAMS (YouTube / Facebook Live Style) -->
+      <section id="view-live" class="stage-view">
+        <div class="view-topbar">
+          <div>
+            <h2><span class="live-dot-pulse"></span> MONTUNE Live — Real-Time Broadcasts</h2>
+            <p class="muted">Watch creator livestreams with live chat & reactions, or go live from your camera.</p>
+          </div>
+          <div class="pulse-steppers">
+            <button type="button" class="btn-live-pill" onclick="openGoLiveFlow()">● Start Live Broadcast</button>
+          </div>
+        </div>
+
+        <div id="liveStudioActiveBox" class="live-stage-layout hidden">
+          <div class="live-video-panel">
+            <div class="live-overlay-top">
+              <span class="live-badge-red">● LIVE</span>
+              <span id="liveViewerCount" class="live-viewer-pill">1 watching</span>
+              <span id="liveTimerBadge" class="live-viewer-pill">00:00</span>
+            </div>
+            <video id="liveCameraVideo" autoplay muted playsinline class="live-player-el"></video>
+            <div class="live-controls-bar">
+              <div>
+                <strong id="liveActiveTitle">Live Broadcast</strong>
+                <div id="liveActiveHost" class="muted" style="font-size:12px;">Channel</div>
+              </div>
+              <div class="theater-btns">
+                <button type="button" id="liveMuteBtn" class="btn-glass">🎙 Mute</button>
+                <button type="button" id="liveCamToggleBtn" class="btn-glass">📷 Camera Off</button>
+                <button type="button" id="liveReactBtn" class="btn-glass">♥ <span id="liveLikeCount">0</span></button>
+                <button type="button" id="liveEndBtn" class="btn-crimson">End Stream</button>
+              </div>
+            </div>
+          </div>
+
+          <aside class="live-chat-panel">
+            <div class="live-chat-head">Live Chat</div>
+            <div id="liveChatFeed" class="live-chat-feed"></div>
+            <form id="liveChatForm" class="live-chat-form">
+              <input type="text" id="liveChatInput" placeholder="Chat live as a viewer..." maxlength="240" required />
+              <button type="submit" class="btn-gold-pill">Send</button>
+            </form>
+          </aside>
+        </div>
+
+        <h3 style="margin:18px 0 12px;">Live Now</h3>
+        <div id="liveStreamsGrid" class="showcase-grid"></div>
+      </section>
+
+      <!-- VIEW 4: SONIC MUSIC & LIKED TRACKS -->
       <section id="view-sonic" class="stage-view">
         <div class="view-topbar">
           <div>
-            <h2>Sonic — Original Music, Spatial Audio &amp; Liked Tracks</h2>
+            <h2>Sonic — Original Music, Spatial Audio & Liked Tracks</h2>
             <p class="muted">Dedicated listening deck for creator tracks, soundscapes, and your saved Sonic likes.</p>
           </div>
           <div class="pulse-steppers">
@@ -168,7 +222,7 @@
         <div id="sonicGrid" class="showcase-grid"></div>
       </section>
 
-      <!-- VIEW 4: FOLLOWING CIRCLE -->
+      <!-- VIEW 5: FOLLOWING CIRCLE -->
       <section id="view-circle" class="stage-view">
         <div class="view-topbar">
           <div>
@@ -180,19 +234,19 @@
         <div id="circleGrid" class="showcase-grid"></div>
       </section>
 
-      <!-- VIEW 5: VIP SUBSCRIPTION MEMBERS -->
+      <!-- VIEW 6: VIP SUBSCRIPTION MEMBERS -->
       <section id="view-vip" class="stage-view">
         <div class="view-topbar">
           <div>
             <h2>VIP Subscription Members</h2>
             <p class="muted">Distinguished members supporting MONTUNE creators.</p>
           </div>
-          <a href="http://localhost:3000/vip" target="_blank" class="btn-vip-pill">Open Full VIP Page ↗</a>
+          <a href="/vip" target="_blank" class="btn-vip-pill">Open Full VIP Page ↗</a>
         </div>
         <div id="vipDirectoryGrid" class="vip-showcase-grid"></div>
       </section>
 
-      <!-- VIEW 6: CREATOR PROFILE, SONIC LIKES & SETTINGS -->
+      <!-- VIEW 7: CREATOR PROFILE, SONIC LIKES & SETTINGS -->
       <section id="view-studio" class="stage-view">
         <div id="studioDashboard" class="studio-card"></div>
       </section>
@@ -236,7 +290,7 @@
           <span class="muted">MP4, WebM, MOV, MP3, WAV • Up to 2 Hours</span>
           <input type="file" id="pubFile" accept="video/*,audio/*" hidden />
         </label>
-        <label>Title &amp; Caption
+        <label>Title & Caption
           <input type="text" id="pubTitle" placeholder="Give your video or track a title..." required />
         </label>
         <label>Description
@@ -245,9 +299,9 @@
         <div class="two-col-row">
           <label>Category
             <select id="pubType">
-              <option value="auto">Smart Auto (Pulse &lt; 90s / Cinema &ge; 90s)</option>
+              <option value="auto">Smart Auto (Pulse < 90s / Cinema ≥ 90s)</option>
               <option value="video">Cinema Video</option>
-              <option value="short">Pulse Short (&lt; 90s)</option>
+              <option value="short">Pulse Short (< 90s)</option>
               <option value="music">Sonic Music</option>
             </select>
           </label>
@@ -260,6 +314,41 @@
         </div>
         <div id="pubError" class="form-err"></div>
         <button type="submit" id="pubSubmitBtn" class="btn-gold-pill wide-btn">Publish Now</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Go Live Setup Modal (YouTube / Facebook Live Style) -->
+  <div id="goLiveModal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>● Go Live on MONTUNE</h3>
+        <button type="button" class="x-btn" onclick="closeModal('goLiveModal')">✕</button>
+      </div>
+      <form id="goLiveForm" class="luxury-form">
+        <label>Stream Title
+          <input type="text" id="liveTitleInput" placeholder="e.g., Live Studio Session, Q&A, Gaming..." required />
+        </label>
+        <label>Stream Category
+          <select id="liveCategoryInput">
+            <option value="Live Broadcast">Live Broadcast</option>
+            <option value="Music & Sonic Live">Music & Sonic Live</option>
+            <option value="Creator Q&A">Creator Q&A</option>
+            <option value="Gaming & Tech">Gaming & Tech</option>
+          </select>
+        </label>
+        <div class="settings-box">
+          <label class="vip-toggle-row">
+            <input type="checkbox" id="liveEnableCam" checked />
+            <span>Enable Camera Video</span>
+          </label>
+          <label class="vip-toggle-row">
+            <input type="checkbox" id="liveEnableMic" checked />
+            <span>Enable Microphone Audio</span>
+          </label>
+        </div>
+        <div id="goLiveError" class="form-err"></div>
+        <button type="submit" class="btn-live-pill wide-btn">● Start Live Stream</button>
       </form>
     </div>
   </div>
@@ -305,7 +394,7 @@
   <div id="profileSettingsModal" class="modal-overlay hidden">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>Profile &amp; Channel Settings</h3>
+        <h3>Profile & Channel Settings</h3>
         <button type="button" class="x-btn" onclick="closeModal('profileSettingsModal')">✕</button>
       </div>
       <form id="profileSettingsForm" class="luxury-form">
@@ -336,7 +425,7 @@
         <div class="settings-box">
           <label class="vip-toggle-row">
             <input type="checkbox" id="setAutoplay" checked />
-            <span>Autoplay Next Cinema Video &amp; Pulse Short</span>
+            <span>Autoplay Next Cinema Video & Pulse Short</span>
           </label>
           <label class="vip-toggle-row">
             <input type="checkbox" id="setSpatialSonic" checked />
@@ -344,7 +433,7 @@
           </label>
           <label class="vip-toggle-row">
             <input type="checkbox" id="setPrivateLikes" />
-            <span>Keep My Liked Sonic Tracks &amp; Videos Private</span>
+            <span>Keep My Liked Sonic Tracks & Videos Private</span>
           </label>
           <label class="vip-toggle-row">
             <input type="checkbox" id="setVipStatus" />
@@ -354,7 +443,7 @@
 
         <div id="settingsStatus" class="form-err" style="color:#38bdf8;"></div>
         <div style="display:flex;gap:10px;justify-content:space-between;margin-top:6px;">
-          <button type="submit" class="btn-gold-pill" style="flex:1;">Save Profile &amp; Settings</button>
+          <button type="submit" class="btn-gold-pill" style="flex:1;">Save Profile & Settings</button>
           <button type="button" id="logoutCreatorBtn" class="btn-crimson">Sign Out</button>
         </div>
       </form>

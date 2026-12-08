@@ -715,3 +715,260 @@ syncAllData();
     }
   });
 })();
+// =========================================================
+// LIVE STREAMING LOGIC (YouTube / Facebook Live Style)
+// =========================================================
+let liveStreams = [];
+let activeLiveStream = null;
+let localMediaStream = null;
+let livePollTimer = null;
+let liveClockTimer = null;
+let liveSecondsElapsed = 0;
+
+function openGoLiveFlow() {
+  if (!getUser()) {
+    openAuthModal();
+    return;
+  }
+  document.getElementById("goLiveError").textContent = "";
+  openModal("goLiveModal");
+}
+
+function formatLiveClock(secs) {
+  const m = String(Math.floor(secs / 60)).padStart(2, "0");
+  const s = String(secs % 60).padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+function renderLiveChat(messages) {
+  const feed = document.getElementById("liveChatFeed");
+  if (!feed) return;
+  feed.innerHTML = (messages || [])
+    .map(
+      (m) => `
+      <div class="live-chat-msg">
+        <strong>${esc(m.author)}:</strong>
+        <span>${esc(m.text)}</span>
+      </div>`
+    )
+    .join("");
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function renderLiveGrid() {
+  const grid = document.getElementById("liveStreamsGrid");
+  if (!grid) return;
+  if (!liveStreams.length) {
+    grid.innerHTML =
+      '<p class="muted">No creators are live right now. Click <strong>● Go Live</strong> to start the first broadcast!</p>';
+    return;
+  }
+
+  grid.innerHTML = liveStreams
+    .map(
+      (s) => `
+      <article class="media-tile">
+        <div class="tile-cover" onclick="watchLiveStream('${esc(s.id)}')">
+          <span class="type-tag" style="background:#ef4444;color:#fff;">● LIVE</span>
+          <span style="font-size:36px;">📡</span>
+          <span class="time-tag">${esc(s.category)}</span>
+        </div>
+        <div class="tile-info">
+          <h3 class="tile-title" onclick="watchLiveStream('${esc(s.id)}')">${esc(s.title)}</h3>
+          <div class="tile-creator">${esc(s.channelName)} ${s.isVip ? "★" : ""} • ${s.viewers || 1} watching</div>
+          <div class="tile-footer">
+            <button type="button" class="btn-live-pill" onclick="watchLiveStream('${esc(s.id)}')">Watch Live</button>
+            <span class="muted" style="font-size:12px;">♥ ${s.likes || 0}</span>
+          </div>
+        </div>
+      </article>`
+    )
+    .join("");
+}
+
+async function fetchLiveStreams() {
+  try {
+    const res = await fetch(`${API_BASE}/api/frontend/live`);
+    const data = await res.json();
+    liveStreams = data.streams || [];
+    renderLiveGrid();
+
+    if (activeLiveStream) {
+      const updated = liveStreams.find((s) => s.id === activeLiveStream.id);
+      if (updated) {
+        activeLiveStream = updated;
+        document.getElementById("liveLikeCount").textContent = updated.likes || 0;
+        document.getElementById("liveViewerCount").textContent = `${updated.viewers || 1} watching`;
+        renderLiveChat(updated.chat);
+      }
+    }
+  } catch (_) {}
+}
+
+window.watchLiveStream = function (streamId) {
+  const stream = liveStreams.find((s) => s.id === streamId);
+  if (!stream) return;
+  activeLiveStream = stream;
+
+  const box = document.getElementById("liveStudioActiveBox");
+  box.classList.remove("hidden");
+  document.getElementById("liveActiveTitle").textContent = stream.title;
+  document.getElementById("liveActiveHost").textContent = `${stream.channelName} • ${stream.category}`;
+  document.getElementById("liveLikeCount").textContent = stream.likes || 0;
+  document.getElementById("liveViewerCount").textContent = `${stream.viewers || 1} watching`;
+  renderLiveChat(stream.chat);
+
+  const user = getUser();
+  const isHost = user && user.email === stream.hostEmail;
+  document.getElementById("liveMuteBtn").classList.toggle("hidden", !isHost);
+  document.getElementById("liveCamToggleBtn").classList.toggle("hidden", !isHost);
+  document.getElementById("liveEndBtn").textContent = isHost ? "End Stream" : "Leave Stream";
+};
+
+document.getElementById("topGoLiveBtn")?.addEventListener("click", openGoLiveFlow);
+
+document.getElementById("goLiveForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const user = getUser();
+  if (!user) return openAuthModal();
+
+  const err = document.getElementById("goLiveError");
+  err.textContent = "";
+
+  const wantCam = document.getElementById("liveEnableCam").checked;
+  const wantMic = document.getElementById("liveEnableMic").checked;
+
+  try {
+    if (wantCam || wantMic) {
+      localMediaStream = await navigator.mediaDevices.getUserMedia({
+        video: wantCam,
+        audio: wantMic
+      });
+    }
+  } catch (mediaErr) {
+    err.textContent = "Camera/Mic permission denied. Allow access in Chrome or uncheck Camera/Mic to start audio-less live room.";
+    return;
+  }
+
+  const res = await fetch(`${API_BASE}/api/frontend/live/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: user.email,
+      title: document.getElementById("liveTitleInput").value.trim(),
+      category: document.getElementById("liveCategoryInput").value
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    err.textContent = data.error || "Could not start live stream.";
+    return;
+  }
+
+  activeLiveStream = data.stream;
+  closeModal("goLiveModal");
+  navigateView("live");
+
+  const videoEl = document.getElementById("liveCameraVideo");
+  if (localMediaStream) {
+    videoEl.srcObject = localMediaStream;
+  }
+
+  document.getElementById("liveStudioActiveBox").classList.remove("hidden");
+  document.getElementById("liveActiveTitle").textContent = activeLiveStream.title;
+  document.getElementById("liveActiveHost").textContent = `${activeLiveStream.channelName} • LIVE NOW`;
+  document.getElementById("liveLikeCount").textContent = "0";
+  document.getElementById("liveMuteBtn").classList.remove("hidden");
+  document.getElementById("liveCamToggleBtn").classList.remove("hidden");
+  document.getElementById("liveEndBtn").textContent = "End Stream";
+  renderLiveChat(activeLiveStream.chat);
+
+  clearInterval(liveClockTimer);
+  liveSecondsElapsed = 0;
+  liveClockTimer = setInterval(() => {
+    liveSecondsElapsed += 1;
+    document.getElementById("liveTimerBadge").textContent = formatLiveClock(liveSecondsElapsed);
+  }, 1000);
+
+  await fetchLiveStreams();
+});
+
+document.getElementById("liveMuteBtn")?.addEventListener("click", () => {
+  if (!localMediaStream) return;
+  const track = localMediaStream.getAudioTracks()[0];
+  if (!track) return;
+  track.enabled = !track.enabled;
+  document.getElementById("liveMuteBtn").textContent = track.enabled ? "🎙 Mute" : "🔇 Unmute";
+});
+
+document.getElementById("liveCamToggleBtn")?.addEventListener("click", () => {
+  if (!localMediaStream) return;
+  const track = localMediaStream.getVideoTracks()[0];
+  if (!track) return;
+  track.enabled = !track.enabled;
+  document.getElementById("liveCamToggleBtn").textContent = track.enabled ? "📷 Camera Off" : "📷 Camera On";
+});
+
+document.getElementById("liveReactBtn")?.addEventListener("click", async () => {
+  if (!activeLiveStream) return;
+  const res = await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(activeLiveStream.id)}/react`, {
+    method: "POST"
+  }).catch(() => null);
+  if (res && res.ok) {
+    const data = await res.json();
+    document.getElementById("liveLikeCount").textContent = data.likes;
+  }
+});
+
+document.getElementById("liveChatForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!activeLiveStream) return;
+  const input = document.getElementById("liveChatInput");
+  const text = input.value.trim();
+  if (!text) return;
+
+  const user = getUser();
+  input.value = "";
+  const res = await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(activeLiveStream.id)}/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      author: user ? user.channelName : "Guest Viewer",
+      text
+    })
+  }).catch(() => null);
+
+  if (res && res.ok) {
+    const data = await res.json();
+    renderLiveChat(data.chat);
+  }
+});
+
+document.getElementById("liveEndBtn")?.addEventListener("click", async () => {
+  const user = getUser();
+  if (activeLiveStream && user && user.email === activeLiveStream.hostEmail) {
+    await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(activeLiveStream.id)}/end`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: user.email })
+    }).catch(() => {});
+  }
+
+  if (localMediaStream) {
+    localMediaStream.getTracks().forEach((t) => t.stop());
+    localMediaStream = null;
+  }
+  clearInterval(liveClockTimer);
+  activeLiveStream = null;
+  document.getElementById("liveStudioActiveBox").classList.add("hidden");
+  await fetchLiveStreams();
+});
+
+// Hook Live rail button & auto-refresh active streams every 4s
+document.querySelector('.rail-btn[data-view="live"]')?.addEventListener("click", () => {
+  navigateView("live");
+  fetchLiveStreams();
+});
+
+fetchLiveStreams();
+livePollTimer = setInterval(fetchLiveStreams, 4000);

@@ -194,6 +194,7 @@ function loadDb() {
         }
       ],
       media: [],
+      liveStreams: [],
       auditLogs: [
         {
           id: "log_init",
@@ -211,10 +212,11 @@ function loadDb() {
     const parsed = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
     parsed.users = parsed.users || [];
     parsed.media = parsed.media || [];
+    parsed.liveStreams = parsed.liveStreams || [];
     parsed.auditLogs = parsed.auditLogs || [];
     return parsed;
   } catch {
-    return { users: [], media: [], auditLogs: [] };
+    return { users: [], media: [], liveStreams: [], auditLogs: [] };
   }
 }
 
@@ -679,6 +681,120 @@ app.get("/api/vip/members", (req, res) => {
       uploadsCount: db.media.filter((m) => m.uploaderEmail === u.email).length
     }));
   res.json({ vipMembers });
+});
+
+// =========================================================
+// LIVE STREAMING (YouTube / Facebook Live Style)
+// =========================================================
+app.get("/api/frontend/live", (req, res) => {
+  const db = loadDb();
+  db.liveStreams = db.liveStreams || [];
+  const active = db.liveStreams.filter((s) => s.status === "live");
+  res.json({ streams: active });
+});
+
+app.post("/api/frontend/live/start", (req, res) => {
+  const email = (req.body.email || "").trim().toLowerCase();
+  const title = (req.body.title || "").trim();
+  const category = (req.body.category || "Live Broadcast").trim();
+  if (!email || !title) {
+    return res.status(400).json({ error: "Channel account and stream title are required." });
+  }
+
+  const db = loadDb();
+  const user = db.users.find((u) => u.email === email);
+  if (!user) return res.status(404).json({ error: "Sign in on the frontend before going live." });
+  if (user.suspended) {
+    return res.status(403).json({ error: `Channel "${user.channelName}" is suspended.` });
+  }
+
+  db.liveStreams = db.liveStreams || [];
+  db.liveStreams.forEach((s) => {
+    if (s.hostEmail === email && s.status === "live") {
+      s.status = "ended";
+      s.endedAt = new Date().toISOString();
+    }
+  });
+
+  const stream = {
+    id: "live_" + crypto.randomBytes(4).toString("hex"),
+    title,
+    category,
+    hostName: user.name,
+    channelName: user.channelName,
+    hostEmail: user.email,
+    hostAvatar: user.avatarUrl || "",
+    isVip: Boolean(user.isVip),
+    viewers: 1,
+    likes: 0,
+    status: "live",
+    startedAt: new Date().toISOString(),
+    chat: [
+      {
+        id: "msg_welcome",
+        author: "MONTUNE Live",
+        text: `${user.channelName} is now LIVE! Say hello in chat.`,
+        time: new Date().toISOString()
+      }
+    ]
+  };
+
+  db.liveStreams.unshift(stream);
+  addAudit(db, user.email, "LIVE_STARTED", `Started live broadcast: "${title}"`);
+  saveDb(db);
+  res.json({ success: true, stream });
+});
+
+app.post("/api/frontend/live/:id/end", (req, res) => {
+  const email = (req.body.email || "").trim().toLowerCase();
+  const db = loadDb();
+  db.liveStreams = db.liveStreams || [];
+  const stream = db.liveStreams.find((s) => s.id === req.params.id);
+  if (!stream) return res.status(404).json({ error: "Live stream not found." });
+
+  const adminSession = getValidAdminSession(req);
+  if (!adminSession && stream.hostEmail !== email) {
+    return res.status(403).json({ error: "Only the broadcaster or admin can end this stream." });
+  }
+
+  stream.status = "ended";
+  stream.endedAt = new Date().toISOString();
+  addAudit(db, adminSession ? adminSession.email : email, "LIVE_ENDED", `Ended live stream: "${stream.title}"`);
+  saveDb(db);
+  res.json({ success: true });
+});
+
+app.post("/api/frontend/live/:id/chat", (req, res) => {
+  const db = loadDb();
+  db.liveStreams = db.liveStreams || [];
+  const stream = db.liveStreams.find((s) => s.id === req.params.id && s.status === "live");
+  if (!stream) return res.status(404).json({ error: "Stream is offline." });
+
+  const author = (req.body.author || "Viewer").trim().slice(0, 40);
+  const text = (req.body.text || "").trim().slice(0, 240);
+  if (!text) return res.status(400).json({ error: "Message cannot be empty." });
+
+  const msg = {
+    id: "msg_" + crypto.randomBytes(3).toString("hex"),
+    author,
+    text,
+    time: new Date().toISOString()
+  };
+  stream.chat.push(msg);
+  if (stream.chat.length > 100) stream.chat.shift();
+  saveDb(db);
+  res.json({ success: true, chat: stream.chat });
+});
+
+app.post("/api/frontend/live/:id/react", (req, res) => {
+  const db = loadDb();
+  db.liveStreams = db.liveStreams || [];
+  const stream = db.liveStreams.find((s) => s.id === req.params.id && s.status === "live");
+  if (!stream) return res.status(404).json({ error: "Stream is offline." });
+
+  stream.likes = (stream.likes || 0) + 1;
+  saveDb(db);
+  res.json({ success: true, likes: stream.likes });
 });
 
 // Admin-Only Endpoints
