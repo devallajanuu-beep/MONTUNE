@@ -986,3 +986,133 @@ app.listen(PORT, () => {
   console.log(`MONTUNE VIP Lounge      : http://localhost:${PORT}/vip`);
   console.log(`MONTUNE Frontend        : http://localhost:${PORT}/frontend`);
 });
+// =========================================================
+// GLOBAL LIVE WEBRTC SIGNALING (Host <-> Viewers Worldwide)
+// =========================================================
+const liveSignalingMap = new Map(); // streamId -> { hostOffer, hostCandidates, viewers: Map(viewerId -> { answer, hostCandidates, viewerCandidates }) }
+
+function getOrCreateSignaling(streamId) {
+  if (!liveSignalingMap.has(streamId)) {
+    liveSignalingMap.set(streamId, {
+      hostOffer: null,
+      hostCandidates: [],
+      viewers: new Map()
+    });
+  }
+  return liveSignalingMap.get(streamId);
+}
+
+app.post("/api/frontend/live/:id/signal/host-offer", (req, res) => {
+  const session = getValidUserSession(req);
+  if (!session) return res.status(401).json({ error: "Login required." });
+
+  const db = loadDb();
+  const stream = (db.liveStreams || []).find((s) => s.id === req.params.id && s.status === "live");
+  if (!stream) return res.status(404).json({ error: "Live stream not found." });
+  if (stream.hostEmail !== session.email) {
+    return res.status(403).json({ error: "Only the stream host can publish an offer." });
+  }
+
+  const sig = getOrCreateSignaling(stream.id);
+  sig.hostOffer = req.body.offer || null;
+  sig.hostCandidates = [];
+  res.json({ success: true });
+});
+
+app.post("/api/frontend/live/:id/signal/host-candidate", (req, res) => {
+  const session = getValidUserSession(req);
+  if (!session) return res.status(401).json({ error: "Login required." });
+
+  const sig = getOrCreateSignaling(req.params.id);
+  if (req.body.candidate) {
+    sig.hostCandidates.push(req.body.candidate);
+  }
+  res.json({ success: true });
+});
+
+app.post("/api/frontend/live/:id/signal/viewer-join", (req, res) => {
+  const db = loadDb();
+  const stream = (db.liveStreams || []).find((s) => s.id === req.params.id && s.status === "live");
+  if (!stream) return res.status(404).json({ error: "Live stream is offline." });
+
+  const viewerId = (req.body.viewerId || "").trim() || "vw_" + crypto.randomBytes(4).toString("hex");
+  const sig = getOrCreateSignaling(stream.id);
+  if (!sig.viewers.has(viewerId)) {
+    sig.viewers.set(viewerId, {
+      answer: null,
+      toViewerCandidates: [],
+      viewerCandidates: []
+    });
+    stream.viewers = Math.max(1, (stream.viewers || 1) + 1);
+    saveDb(db);
+  }
+
+  res.json({
+    success: true,
+    viewerId,
+    hostOffer: sig.hostOffer,
+    hostCandidates: sig.hostCandidates
+  });
+});
+
+app.post("/api/frontend/live/:id/signal/viewer-answer", (req, res) => {
+  const viewerId = (req.body.viewerId || "").trim();
+  if (!viewerId) return res.status(400).json({ error: "viewerId required." });
+
+  const sig = getOrCreateSignaling(req.params.id);
+  const vEntry = sig.viewers.get(viewerId);
+  if (!vEntry) return res.status(404).json({ error: "Viewer session not found." });
+
+  vEntry.answer = req.body.answer || null;
+  res.json({ success: true });
+});
+
+app.post("/api/frontend/live/:id/signal/viewer-candidate", (req, res) => {
+  const viewerId = (req.body.viewerId || "").trim();
+  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
+  if (vEntry && req.body.candidate) {
+    vEntry.viewerCandidates.push(req.body.candidate);
+  }
+  res.json({ success: true });
+});
+
+app.get("/api/frontend/live/:id/signal/host-poll", (req, res) => {
+  const session = getValidUserSession(req);
+  if (!session) return res.status(401).json({ error: "Login required." });
+
+  const sig = getOrCreateSignaling(req.params.id);
+  const viewerAnswers = [];
+  for (const [viewerId, entry] of sig.viewers.entries()) {
+    if (entry.answer || entry.viewerCandidates.length) {
+      viewerAnswers.push({
+        viewerId,
+        answer: entry.answer,
+        viewerCandidates: entry.viewerCandidates.splice(0, entry.viewerCandidates.length)
+      });
+      if (entry.answer) entry.answer = null;
+    }
+  }
+  res.json({ success: true, viewers: viewerAnswers });
+});
+
+app.post("/api/frontend/live/:id/signal/host-to-viewer-candidate", (req, res) => {
+  const session = getValidUserSession(req);
+  if (!session) return res.status(401).json({ error: "Login required." });
+
+  const viewerId = (req.body.viewerId || "").trim();
+  const vEntry = getOrCreateSignaling(req.params.id).viewers.get(viewerId);
+  if (vEntry && req.body.candidate) {
+    vEntry.toViewerCandidates.push(req.body.candidate);
+  }
+  res.json({ success: true });
+});
+
+app.get("/api/frontend/live/:id/signal/viewer-poll", (req, res) => {
+  const viewerId = (req.query.viewerId || "").trim();
+  const sig = getOrCreateSignaling(req.params.id);
+  const vEntry = sig.viewers.get(viewerId);
+  if (!vEntry) return res.json({ success: true, candidates: [] });
+
+  const candidates = vEntry.toViewerCandidates.splice(0, vEntry.toViewerCandidates.length);
+  res.json({ success: true, hostOffer: sig.hostOffer, candidates });
+});

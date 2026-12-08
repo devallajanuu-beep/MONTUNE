@@ -4,6 +4,15 @@ const API_BASE = window.location.origin.startsWith("http")
 
 const THEME_STORAGE_KEY = "montune_theme_mode";
 const TOKEN_STORAGE_KEY = "montune_user_token";
+const USER_STORAGE_KEY = "montune_creator_user";
+const FOLLOWING_STORAGE_KEY = "montune_circle_following";
+
+const RTC_CONFIG = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" }
+  ]
+};
 
 let mediaList = [];
 let activeCreators = [];
@@ -22,6 +31,14 @@ let livePollTimer = null;
 let liveClockTimer = null;
 let liveSecondsElapsed = 0;
 let pendingDeepLink = null;
+
+// WebRTC state for host and global viewers
+let hostMasterStream = null;
+let hostPeerConnections = new Map();
+let hostSignalTimer = null;
+let viewerPeerConnection = null;
+let viewerPollTimer = null;
+let activeViewerId = null;
 
 function esc(str) {
   return String(str ?? "")
@@ -101,55 +118,30 @@ async function copyShareLink(url, label = "Link") {
   }
 }
 
-function isGoogleChrome() {
-  const ua = navigator.userAgent || "";
-  return /Chrome/.test(ua) && /Google Inc/.test(navigator.vendor || "") && !/Edg|OPR|Brave/.test(ua);
-}
-
+// Explicitly disabled to avoid pulling unrelated saved credentials automatically
 async function assistChromeEmailAutofill() {
-  const emailInput = document.getElementById("accEmail");
   const hint = document.getElementById("chromeAutofillBadge");
-  if (!emailInput || !hint) return;
-
-  if (!isGoogleChrome()) {
-    hint.classList.add("hidden");
-    return;
-  }
-
-  hint.classList.remove("hidden");
-  emailInput.focus();
-
-  if (navigator.credentials && navigator.credentials.get) {
-    try {
-      const cred = await navigator.credentials.get({ password: true, mediation: "optional" });
-      if (cred && cred.id && cred.id.includes("@")) {
-        emailInput.value = cred.id;
-        if (!document.getElementById("accName").value) {
-          const base = cred.id.split("@")[0];
-          document.getElementById("accName").value = base;
-          document.getElementById("accChannel").value = base;
-        }
-      }
-    } catch (_) {}
-  }
+  if (hint) hint.classList.add("hidden");
 }
 
 function getUser() {
   try {
-    return JSON.parse(localStorage.getItem("montune_creator_user") || "null");
+    return JSON.parse(localStorage.getItem(USER_STORAGE_KEY) || "null");
   } catch {
     return null;
   }
 }
 
 function setUser(user) {
-  if (!user) localStorage.removeItem("montune_creator_user");
-  else localStorage.setItem("montune_creator_user", JSON.stringify(user));
+  try {
+    if (!user) localStorage.removeItem(USER_STORAGE_KEY);
+    else localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+  } catch (_) {}
 }
 
 function getFollowing() {
   try {
-    return JSON.parse(localStorage.getItem("montune_circle_following") || "[]");
+    return JSON.parse(localStorage.getItem(FOLLOWING_STORAGE_KEY) || "[]");
   } catch {
     return [];
   }
@@ -165,7 +157,7 @@ function toggleFollow(email) {
   const i = list.indexOf(email);
   if (i >= 0) list.splice(i, 1);
   else list.push(email);
-  localStorage.setItem("montune_circle_following", JSON.stringify(list));
+  localStorage.setItem(FOLLOWING_STORAGE_KEY, JSON.stringify(list));
   renderEverything();
 }
 
@@ -197,6 +189,7 @@ function openAuthModal(mode = "login") {
   openModal("accountModal");
   if (mode === "register") {
     assistChromeEmailAutofill();
+    document.getElementById("accEmail")?.focus();
   } else {
     document.getElementById("loginEmail")?.focus();
   }
@@ -557,7 +550,9 @@ window.removeMyUpload = async function (id) {
   await syncAllData();
 };
 
-// Live Stream & Screen Share Functions
+// =========================================================
+// GLOBAL LIVE STREAMING & WEBRTC BROADCAST / VIEWER RELAY
+// =========================================================
 function renderLiveChat(messages) {
   const feed = document.getElementById("liveChatFeed");
   if (!feed) return;
@@ -608,6 +603,211 @@ function renderLiveGrid() {
     .join("");
 }
 
+function getCurrentBroadcastStream() {
+  if (screenShareStream && screenShareStream.getVideoTracks().length) {
+    const combined = new MediaStream();
+    screenShareStream.getVideoTracks().forEach((t) => combined.addTrack(t));
+    if (localMediaStream) {
+      localMediaStream.getAudioTracks().forEach((t) => {
+        if (t.readyState === "live" && t.enabled) combined.addTrack(t);
+      });
+    }
+    return combined;
+  }
+  return localMediaStream;
+}
+
+async function syncTracksToHostPeers() {
+  const stream = getCurrentBroadcastStream();
+  if (!stream) return;
+  const videoEl = document.getElementById("liveCameraVideo");
+  if (videoEl) videoEl.srcObject = stream;
+
+  for (const [, pc] of hostPeerConnections.entries()) {
+    const senders = pc.getSenders();
+    for (const track of stream.getTracks()) {
+      const existing = senders.find((s) => s.track && s.track.kind === track.kind);
+      if (existing) {
+        await existing.replaceTrack(track).catch(() => {});
+      } else {
+        pc.addTrack(track, stream);
+      }
+    }
+  }
+}
+
+async function publishHostWebRtcOffer(streamId) {
+  hostMasterStream = getCurrentBroadcastStream();
+  if (!hostMasterStream) return;
+
+  const pc = new RTCPeerConnection(RTC_CONFIG);
+  hostMasterStream.getTracks().forEach((track) => pc.addTrack(track, hostMasterStream));
+
+  pc.onicecandidate = (ev) => {
+    if (ev.candidate) {
+      fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/host-candidate`, {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ candidate: ev.candidate })
+      }).catch(() => {});
+    }
+  };
+
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+
+  await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/host-offer`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ offer: pc.localDescription })
+  }).catch(() => {});
+
+  pc.close();
+
+  clearInterval(hostSignalTimer);
+  hostSignalTimer = setInterval(async () => {
+    if (!activeLiveStream || activeLiveStream.id !== streamId) return;
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/host-poll`,
+        { headers: authHeaders() }
+      );
+      const data = await res.json();
+      for (const vw of data.viewers || []) {
+        let vPc = hostPeerConnections.get(vw.viewerId);
+        if (!vPc) {
+          vPc = new RTCPeerConnection(RTC_CONFIG);
+          const mediaSrc = getCurrentBroadcastStream();
+          if (mediaSrc) {
+            mediaSrc.getTracks().forEach((tr) => vPc.addTrack(tr, mediaSrc));
+          }
+          vPc.onicecandidate = (ev) => {
+            if (ev.candidate) {
+              fetch(
+                `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/host-to-viewer-candidate`,
+                {
+                  method: "POST",
+                  headers: authHeaders({ "Content-Type": "application/json" }),
+                  body: JSON.stringify({ viewerId: vw.viewerId, candidate: ev.candidate })
+                }
+              ).catch(() => {});
+            }
+          };
+          hostPeerConnections.set(vw.viewerId, vPc);
+        }
+
+        if (vw.answer) {
+          const freshOffer = await vPc.createOffer();
+          await vPc.setLocalDescription(freshOffer);
+          await vPc.setRemoteDescription(new RTCSessionDescription(vw.answer));
+        }
+
+        for (const cand of vw.viewerCandidates || []) {
+          try {
+            await vPc.addIceCandidate(new RTCIceCandidate(cand));
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }, 1500);
+}
+
+async function joinGlobalLiveAsViewer(streamId) {
+  stopViewerWebRtc();
+  activeViewerId = "vw_" + Math.random().toString(36).slice(2, 10);
+
+  const joinRes = await fetch(
+    `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-join`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ viewerId: activeViewerId })
+    }
+  ).catch(() => null);
+
+  if (!joinRes || !joinRes.ok) return;
+  const joinData = await joinRes.json();
+  if (!joinData.hostOffer) return;
+
+  const pc = new RTCPeerConnection(RTC_CONFIG);
+  viewerPeerConnection = pc;
+
+  const remoteStream = new MediaStream();
+  const videoEl = document.getElementById("liveCameraVideo");
+  if (videoEl) {
+    videoEl.srcObject = remoteStream;
+    videoEl.muted = true;
+    videoEl.play().catch(() => {});
+  }
+
+  pc.ontrack = (ev) => {
+    ev.streams[0]?.getTracks().forEach((t) => remoteStream.addTrack(t));
+    if (ev.track) remoteStream.addTrack(ev.track);
+    if (videoEl) {
+      videoEl.srcObject = remoteStream;
+      videoEl.play().catch(() => {});
+    }
+  };
+
+  pc.onicecandidate = (ev) => {
+    if (ev.candidate) {
+      fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-candidate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ viewerId: activeViewerId, candidate: ev.candidate })
+      }).catch(() => {});
+    }
+  };
+
+  await pc.setRemoteDescription(new RTCSessionDescription(joinData.hostOffer));
+  for (const c of joinData.hostCandidates || []) {
+    try {
+      await pc.addIceCandidate(new RTCIceCandidate(c));
+    } catch (_) {}
+  }
+
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+
+  await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-answer`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ viewerId: activeViewerId, answer: pc.localDescription })
+  }).catch(() => {});
+
+  clearInterval(viewerPollTimer);
+  viewerPollTimer = setInterval(async () => {
+    if (!activeLiveStream || activeLiveStream.id !== streamId) return;
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-poll?viewerId=${encodeURIComponent(activeViewerId)}`
+      );
+      const data = await res.json();
+      for (const c of data.candidates || []) {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(c));
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }, 1500);
+}
+
+function stopViewerWebRtc() {
+  clearInterval(viewerPollTimer);
+  viewerPollTimer = null;
+  if (viewerPeerConnection) {
+    viewerPeerConnection.close();
+    viewerPeerConnection = null;
+  }
+}
+
+function stopHostWebRtc() {
+  clearInterval(hostSignalTimer);
+  hostSignalTimer = null;
+  hostPeerConnections.forEach((pc) => pc.close());
+  hostPeerConnections.clear();
+}
+
 async function fetchLiveStreams() {
   try {
     const res = await fetch(`${API_BASE}/api/frontend/live`);
@@ -637,15 +837,6 @@ async function startScreenCapture() {
     audio: true
   });
 
-  const combined = new MediaStream();
-  displayStream.getVideoTracks().forEach((track) => combined.addTrack(track));
-  if (localMediaStream) {
-    localMediaStream.getAudioTracks().forEach((track) => {
-      if (track.readyState === "live") combined.addTrack(track);
-    });
-  }
-  displayStream.getAudioTracks().forEach((track) => combined.addTrack(track));
-
   const primaryVideoTrack = displayStream.getVideoTracks()[0];
   if (primaryVideoTrack) {
     primaryVideoTrack.addEventListener("ended", () => {
@@ -655,24 +846,23 @@ async function startScreenCapture() {
 
   screenShareStream = displayStream;
   isSharingScreen = true;
-  document.getElementById("liveCameraVideo").srcObject = combined;
   const btn = document.getElementById("liveScreenShareBtn");
   if (btn) btn.textContent = "🛑 Stop Screen Share";
-  return combined;
+  await syncTracksToHostPeers();
+  if (activeLiveStream?.id) {
+    await publishHostWebRtcOffer(activeLiveStream.id);
+  }
 }
 
-function stopScreenCapture() {
+async function stopScreenCapture() {
   if (screenShareStream) {
     screenShareStream.getTracks().forEach((t) => t.stop());
     screenShareStream = null;
   }
   isSharingScreen = false;
-  const videoEl = document.getElementById("liveCameraVideo");
-  if (videoEl) {
-    videoEl.srcObject = localMediaStream || null;
-  }
   const btn = document.getElementById("liveScreenShareBtn");
   if (btn) btn.textContent = "🖥 Share Screen";
+  await syncTracksToHostPeers();
 }
 
 window.watchLiveStream = function (streamId) {
@@ -688,11 +878,15 @@ window.watchLiveStream = function (streamId) {
   renderLiveChat(stream.chat);
 
   const user = getUser();
-  const isHost = user && user.email === stream.hostEmail;
+  const isHost = Boolean(user && user.email === stream.hostEmail);
   document.getElementById("liveMuteBtn").classList.toggle("hidden", !isHost);
   document.getElementById("liveCamToggleBtn").classList.toggle("hidden", !isHost);
   document.getElementById("liveScreenShareBtn").classList.toggle("hidden", !isHost);
   document.getElementById("liveEndBtn").textContent = isHost ? "End Stream" : "Leave Stream";
+
+  if (!isHost) {
+    joinGlobalLiveAsViewer(streamId);
+  }
 };
 
 function executeDeepLink(target) {
@@ -734,7 +928,9 @@ function consumeDeepLinkFromUrl() {
   executeDeepLink(target);
 }
 
-// Event Listeners
+// =========================================================
+// EVENT LISTENERS & AUTHENTICATION FLOWS
+// =========================================================
 document.getElementById("pubFile").addEventListener("change", (e) => {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
@@ -781,6 +977,7 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
     }
     setAuthToken(data.token);
     setUser(data.user);
+    document.getElementById("loginForm").reset();
     updateAccountHeader();
     closeModal("accountModal");
     await syncAllData();
@@ -818,6 +1015,7 @@ document.getElementById("accountForm").addEventListener("submit", async (e) => {
   }
   setAuthToken(data.token);
   setUser(data.user);
+  document.getElementById("accountForm").reset();
   updateAccountHeader();
   closeModal("accountModal");
   await syncAllData();
@@ -1019,6 +1217,7 @@ document.getElementById("goLiveForm")?.addEventListener("submit", async (e) => {
     document.getElementById("liveTimerBadge").textContent = formatLiveClock(liveSecondsElapsed);
   }, 1000);
 
+  await publishHostWebRtcOffer(activeLiveStream.id);
   await fetchLiveStreams();
 });
 
@@ -1048,7 +1247,7 @@ document.getElementById("liveScreenShareBtn")?.addEventListener("click", async (
     if (!isSharingScreen) {
       await startScreenCapture();
     } else {
-      stopScreenCapture();
+      await stopScreenCapture();
     }
   } catch (err) {
     alert(err?.message || "Unable to share screen.");
@@ -1091,7 +1290,14 @@ document.getElementById("liveChatForm")?.addEventListener("submit", async (e) =>
 });
 
 document.getElementById("liveEndBtn")?.addEventListener("click", async () => {
-  stopScreenCapture();
+  stopHostWebRtc();
+  stopViewerWebRtc();
+  if (screenShareStream) {
+    screenShareStream.getTracks().forEach((t) => t.stop());
+    screenShareStream = null;
+  }
+  isSharingScreen = false;
+
   const user = getUser();
   if (activeLiveStream && user && user.email === activeLiveStream.hostEmail && getAuthToken()) {
     await fetch(`${API_BASE}/api/frontend/live/${encodeURIComponent(activeLiveStream.id)}/end`, {
