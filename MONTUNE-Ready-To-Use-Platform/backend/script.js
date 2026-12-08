@@ -306,3 +306,35 @@ document.getElementById("refreshBtn").addEventListener("click", async () => {
 (async function () {
   if (await checkHealth()) await loadOverview();
 })();
+(function attachConsoleUtilities() {
+  const refreshBtn = document.getElementById("refreshBtn");
+  if (!refreshBtn) return;
+
+  if (!document.getElementById("copyConsoleUrlBtn")) {
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.id = "copyConsoleUrlBtn";
+    copyBtn.className = "btn btn-ghost btn-sm";
+    copyBtn.textContent = "Copy Console URL";
+    copyBtn.addEventListener("click", async () => {
+      const targetUrl = `${API}/admin`;
+      try {
+        await navigator.clipboard.writeText(targetUrl);
+        setBanner(`Copied ${targetUrl} to clipboard.`, "ok");
+      } catch {
+        setBanner(`Console URL: ${targetUrl}`, "info");
+      }
+    });
+    refreshBtn.insertAdjacentElement("afterend", copyBtn);
+  }
+
+  document.addEventListener("keydown", async (e) => {
+    if (e.altKey && e.key.toLowerCase() === "r") {
+      e.preventDefault();
+      if (await checkHealth()) {
+        await loadOverview();
+        setBanner("Refreshed console data (Alt + R).", "info");
+      }
+    }
+  });
+})();

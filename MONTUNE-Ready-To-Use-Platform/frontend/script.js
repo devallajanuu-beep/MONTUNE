@@ -701,3 +701,17 @@ document.getElementById("pulseNextBtn").addEventListener("click", () => {
 
 updateAccountHeader();
 syncAllData();
+(function attachSessionSyncAndEsc() {
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    document.querySelectorAll(".modal-backdrop:not(.hidden)").forEach((modal) => {
+      modal.classList.add("hidden");
+    });
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      syncAllData();
+    }
+  });
+})();
