@@ -292,6 +292,10 @@ app.use(express.json({ limit: "25mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(UPLOAD_DIR));
 
+app.get("/favicon.ico", (_req, res) => {
+  res.status(204).end();
+});
+
 if (fs.existsSync(FRONTEND_DIR)) {
   app.use("/frontend", express.static(FRONTEND_DIR));
 }
