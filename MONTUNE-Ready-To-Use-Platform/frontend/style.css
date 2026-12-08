@@ -918,3 +918,95 @@ body {
   padding: 8px 12px;
   font-size: 13px;
 }
+/* =========================================================
+   BRIGHT MODE / DARK MODE THEME VARIABLES & LOGIN TABS
+   ========================================================= */
+:root,
+:root[data-theme="dark"] {
+  --bg-page: #070b16;
+  --bg-surface: rgba(13, 20, 38, 0.88);
+  --bg-elevated: rgba(20, 30, 56, 0.92);
+  --text-main: #f4f7fb;
+  --text-muted: #9fb0c9;
+  --border-subtle: rgba(148, 163, 184, 0.2);
+}
+
+:root[data-theme="bright"] {
+  --bg-page: #f3f6fb;
+  --bg-surface: rgba(255, 255, 255, 0.92);
+  --bg-elevated: #ffffff;
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --border-subtle: rgba(15, 23, 42, 0.14);
+}
+
+:root[data-theme="bright"] body {
+  background: var(--bg-page);
+  color: var(--text-main);
+}
+
+:root[data-theme="bright"] .glass-header,
+:root[data-theme="bright"] .nav-rail,
+:root[data-theme="bright"] .spotlight-hero,
+:root[data-theme="bright"] .modal-box,
+:root[data-theme="bright"] .studio-card,
+:root[data-theme="bright"] .live-chat-panel,
+:root[data-theme="bright"] .settings-box {
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border-color: var(--border-subtle);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme="bright"] .omni-search,
+:root[data-theme="bright"] .luxury-form input,
+:root[data-theme="bright"] .luxury-form textarea,
+:root[data-theme="bright"] .luxury-form select {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+:root[data-theme="bright"] .btn-glass {
+  background: rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+:root[data-theme="bright"] .muted {
+  color: var(--text-muted);
+}
+
+.btn-theme-pill {
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--text-main);
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.auth-mode-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.auth-tab {
+  flex: 1;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-tab.active {
+  background: linear-gradient(135deg, #38bdf8, #a855f7);
+  color: #ffffff;
+  border-color: transparent;
+}

@@ -441,6 +441,64 @@ app.post("/api/admin/logout", (req, res) => {
   res.json({ success: true });
 });
 
+// Frontend Creator Login
+app.post("/api/frontend/users/login", (req, res) => {
+  const email = (req.body.email || "").trim().toLowerCase();
+  const channelName = (req.body.channelName || "").trim();
+
+  if (!email) {
+    return res.status(400).json({ error: "Email address is required to login." });
+  }
+
+  const db = loadDb();
+  let user = db.users.find((u) => u.email === email);
+
+  if (user) {
+    if (user.suspended) {
+      return res.status(403).json({
+        error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
+      });
+    }
+    if (channelName) {
+      user.channelName = channelName;
+      saveDb(db);
+    }
+    user.likedMediaIds = user.likedMediaIds || [];
+    user.settings = user.settings || { autoplay: true, spatialSonic: true, privateLikes: false };
+    return res.json({ success: true, user });
+  }
+
+  const derivedName = email.split("@")[0];
+  user = {
+    id: "usr_" + crypto.randomBytes(4).toString("hex"),
+    name: derivedName,
+    channelName: channelName || derivedName,
+    email,
+    bio: "Creator on MONTUNE",
+    avatarUrl: "",
+    likedMediaIds: [],
+    settings: {
+      autoplay: true,
+      spatialSonic: true,
+      privateLikes: false
+    },
+    role: "creator",
+    isVip: false,
+    vipTier: "",
+    vipSince: null,
+    strikes: 0,
+    suspended: false,
+    suspendedReason: "",
+    followers: 0,
+    createdAt: new Date().toISOString()
+  };
+
+  db.users.unshift(user);
+  addAudit(db, email, "USER_LOGIN", `Logged in as "${user.channelName}"`);
+  saveDb(db);
+  return res.json({ success: true, user });
+});
+
 // Frontend Creator Registration / Sign In
 app.post("/api/frontend/users/register", (req, res) => {
   const name = (req.body.name || "").trim();
@@ -495,7 +553,7 @@ app.post("/api/frontend/users/register", (req, res) => {
   res.json({ success: true, user });
 });
 
-// Update Creator Profile Photo, Channel Details & YouTube-Style Settings
+// Update Creator Profile Photo, Channel Details & Settings
 app.post("/api/frontend/users/profile", upload.single("avatarFile"), (req, res) => {
   const email = (req.body.email || "").trim().toLowerCase();
   if (!email) return res.status(400).json({ error: "Email is required." });

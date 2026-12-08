@@ -1069,3 +1069,93 @@ if (liveEndButtonEl) {
     stopScreenCapture();
   });
 }
+// =========================================================
+// BRIGHT / DARK THEME TOGGLE + EXPLICIT LOGIN FLOW
+// =========================================================
+const THEME_STORAGE_KEY = "montune_theme_mode";
+
+function applyThemeMode(mode) {
+  const cleanMode = mode === "bright" ? "bright" : "dark";
+  document.documentElement.setAttribute("data-theme", cleanMode);
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, cleanMode);
+  } catch (_) {}
+
+  const btn = document.getElementById("themeToggleBtn");
+  if (btn) {
+    btn.textContent = cleanMode === "bright" ? "🌙 Dark" : "☀ Bright";
+  }
+}
+
+function setAuthModalTab(mode) {
+  const isLogin = mode !== "register";
+  const titleEl = document.getElementById("accountModalTitle");
+  const loginTab = document.getElementById("authTabLogin");
+  const regTab = document.getElementById("authTabRegister");
+  const loginForm = document.getElementById("loginForm");
+  const regForm = document.getElementById("accountForm");
+
+  if (titleEl) titleEl.textContent = isLogin ? "Login to MONTUNE" : "Create MONTUNE Account";
+  if (loginTab) loginTab.classList.toggle("active", isLogin);
+  if (regTab) regTab.classList.toggle("active", !isLogin);
+  if (loginForm) loginForm.classList.toggle("hidden", !isLogin);
+  if (regForm) regForm.classList.toggle("hidden", isLogin);
+}
+
+// Initialize theme on load
+(function initThemeAndLogin() {
+  let savedTheme = "dark";
+  try {
+    savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "dark";
+  } catch (_) {}
+  applyThemeMode(savedTheme);
+
+  document.getElementById("themeToggleBtn")?.addEventListener("click", () => {
+    const current = document.documentElement.getAttribute("data-theme") || "dark";
+    applyThemeMode(current === "dark" ? "bright" : "dark");
+  });
+
+  document.getElementById("authTabLogin")?.addEventListener("click", () => setAuthModalTab("login"));
+  document.getElementById("authTabRegister")?.addEventListener("click", () => setAuthModalTab("register"));
+
+  const loginForm = document.getElementById("loginForm");
+  if (loginForm) {
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("loginError");
+      if (errEl) errEl.textContent = "";
+
+      const email = (document.getElementById("loginEmail")?.value || "").trim().toLowerCase();
+      const channelName = (document.getElementById("loginChannel")?.value || "").trim();
+      if (!email) {
+        if (errEl) errEl.textContent = "Please enter your email address.";
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/frontend/users/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, channelName })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.user) {
+          if (errEl) errEl.textContent = data.error || "Unable to login.";
+          return;
+        }
+
+        if (typeof saveUser === "function") {
+          saveUser(data.user);
+        } else {
+          localStorage.setItem("montune_user", JSON.stringify(data.user));
+        }
+
+        closeModal("accountModal");
+        if (typeof syncAccountUI === "function") syncAccountUI();
+        if (typeof loadFeed === "function") await loadFeed();
+      } catch (err) {
+        if (errEl) errEl.textContent = err?.message || "Network error during login.";
+      }
+    });
+  }
+})();
