@@ -48,6 +48,7 @@ let viewerPeerConnection = null;
 let viewerPollTimer = null;
 let activeViewerId = null;
 let appliedOfferVersion = 0;
+let viewerOfferRetryTimer = null;
 
 // Web Audio & Google OAuth state
 let montuneAudioCtx = null;
@@ -943,16 +944,17 @@ async function syncTracksToHostPeers() {
 
 async function publishHostWebRtcOffer(streamId) {
   hostMasterStream = getCurrentBroadcastStream();
-  if (!hostMasterStream || hostMasterStream.getTracks().length === 0) {
-    console.warn("[MONTUNE Live] No active camera or screen track to broadcast.");
-    return;
-  }
 
   hostPeerConnections.forEach((pc) => pc.close());
   hostPeerConnections.clear();
 
   const templatePc = new RTCPeerConnection(RTC_CONFIG);
-  hostMasterStream.getTracks().forEach((track) => templatePc.addTrack(track, hostMasterStream));
+  if (hostMasterStream && hostMasterStream.getTracks().length > 0) {
+    hostMasterStream.getTracks().forEach((track) => templatePc.addTrack(track, hostMasterStream));
+  } else {
+    templatePc.addTransceiver("video", { direction: "recvonly" });
+    templatePc.addTransceiver("audio", { direction: "recvonly" });
+  }
 
   const offer = await templatePc.createOffer();
   await templatePc.setLocalDescription(offer);
@@ -1026,7 +1028,10 @@ async function publishHostWebRtcOffer(streamId) {
 
 async function applyHostOfferToViewerPeer(streamId, offer, candidates) {
   if (!offer) return;
-  stopViewerWebRtc();
+  if (viewerPeerConnection) {
+    viewerPeerConnection.close();
+    viewerPeerConnection = null;
+  }
 
   const pc = new RTCPeerConnection(RTC_CONFIG);
   viewerPeerConnection = pc;
@@ -1097,21 +1102,32 @@ async function joinGlobalLiveAsViewer(streamId) {
   appliedOfferVersion = 0;
   activeViewerId = "vw_" + Math.random().toString(36).slice(2, 10);
 
-  const joinRes = await fetch(
-    `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-join`,
-    {
-      method: "POST",
-      headers: authHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ viewerId: activeViewerId })
+  const tryJoinAndAttach = async () => {
+    if (!activeLiveStream || activeLiveStream.id !== streamId) return;
+    const joinRes = await fetch(
+      `${API_BASE}/api/frontend/live/${encodeURIComponent(streamId)}/signal/viewer-join`,
+      {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ viewerId: activeViewerId })
+      }
+    ).catch(() => null);
+
+    if (!joinRes || !joinRes.ok) return;
+    const joinData = await parseApiJson(joinRes);
+
+    if (joinData.hostOffer && (joinData.offerVersion || 1) > appliedOfferVersion) {
+      appliedOfferVersion = joinData.offerVersion || 1;
+      await applyHostOfferToViewerPeer(streamId, joinData.hostOffer, joinData.hostCandidates || []);
+      clearInterval(viewerOfferRetryTimer);
+      viewerOfferRetryTimer = null;
     }
-  ).catch(() => null);
+  };
 
-  if (!joinRes || !joinRes.ok) return;
-  const joinData = await parseApiJson(joinRes);
+  await tryJoinAndAttach();
 
-  if (joinData.hostOffer) {
-    appliedOfferVersion = joinData.offerVersion || 1;
-    await applyHostOfferToViewerPeer(streamId, joinData.hostOffer, joinData.hostCandidates || []);
+  if (!viewerPeerConnection) {
+    viewerOfferRetryTimer = setInterval(tryJoinAndAttach, 1500);
   }
 
   clearInterval(viewerPollTimer);
@@ -1126,6 +1142,8 @@ async function joinGlobalLiveAsViewer(streamId) {
       if (data.hostOffer && (data.offerVersion || 0) > appliedOfferVersion) {
         appliedOfferVersion = data.offerVersion || 1;
         await applyHostOfferToViewerPeer(streamId, data.hostOffer, data.hostCandidates || []);
+        clearInterval(viewerOfferRetryTimer);
+        viewerOfferRetryTimer = null;
       }
       if (viewerPeerConnection) {
         for (const c of data.candidates || []) {
@@ -1141,6 +1159,8 @@ async function joinGlobalLiveAsViewer(streamId) {
 function stopViewerWebRtc() {
   clearInterval(viewerPollTimer);
   viewerPollTimer = null;
+  clearInterval(viewerOfferRetryTimer);
+  viewerOfferRetryTimer = null;
   if (viewerPeerConnection) {
     viewerPeerConnection.close();
     viewerPeerConnection = null;
@@ -1221,7 +1241,8 @@ async function stopScreenCapture() {
   }
 }
 
-window.watchLiveStream = function (streamId) {
+window.watchLiveStream = async function (streamId) {
+  await fetchLiveStreams();
   const stream = liveStreams.find((s) => s.id === streamId);
   if (!stream) return;
   activeLiveStream = stream;
@@ -1792,6 +1813,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && getUser() && getAuthToken()) {
     syncAllData();
+    fetchLiveStreams();
   }
 });
 

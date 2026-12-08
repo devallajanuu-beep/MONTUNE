@@ -59,7 +59,7 @@ function createGmailTransporter() {
 }
 
 // ============================================================================
-// INITIAL DATABASE SEED
+// INITIAL DATABASE SEED & ATOMIC SAVE
 // ============================================================================
 function createInitialDb() {
   return {
@@ -100,7 +100,9 @@ function loadDb() {
 }
 
 function saveDb(db) {
-  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+  const tmpFile = `${DB_FILE}.${process.pid}.${crypto.randomBytes(3).toString("hex")}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2));
+  fs.renameSync(tmpFile, DB_FILE);
 }
 
 function addAudit(db, actor, action, details) {
@@ -843,7 +845,11 @@ app.get("/api/frontend/live", requireUserAuth, (_req, res) => {
     .map((s) => {
       const room = liveWebRtcRooms.get(s.id);
       const viewerCount = room ? 1 + room.viewers.size : Number(s.viewers || 1);
-      return { ...s, viewers: viewerCount };
+      return {
+        ...s,
+        viewers: viewerCount,
+        hasHostOffer: Boolean(room && room.hostOffer)
+      };
     });
   res.json({ streams: activeStreams });
 });
@@ -858,6 +864,15 @@ app.post("/api/frontend/live/start", requireUserAuth, (req, res) => {
       error: `Channel "${user.channelName}" is suspended and cannot go live.`
     });
   }
+
+  // Mark any earlier live streams by this host as ended so only current broadcasts stay active
+  db.liveStreams.forEach((s) => {
+    if (s.hostEmail === user.email && s.status === "live") {
+      s.status = "ended";
+      s.endedAt = new Date().toISOString();
+      liveWebRtcRooms.delete(s.id);
+    }
+  });
 
   const title = String(req.body.title || `${user.channelName} Live Broadcast`).trim();
   const category = String(req.body.category || "Live Broadcast").trim();
@@ -912,12 +927,13 @@ app.post("/api/frontend/live/:id/signal/host-offer", requireUserAuth, (req, res)
 app.post("/api/frontend/live/:id/signal/host-to-viewer-candidate", requireUserAuth, (req, res) => {
   const room = getOrCreateRoom(req.params.id);
   const viewerId = String(req.body.viewerId || "");
-  if (viewerId && req.body.candidate) {
-    const vEntry = room.viewers.get(viewerId);
-    if (vEntry) {
-      vEntry.hostToViewerCandidates.push(req.body.candidate);
+  if (req.body.candidate) {
+    if (viewerId) {
+      const vEntry = room.viewers.get(viewerId);
+      if (vEntry) {
+        vEntry.hostToViewerCandidates.push(req.body.candidate);
+      }
     }
-  } else if (req.body.candidate) {
     room.hostCandidates.push(req.body.candidate);
   }
   res.json({ success: true });
@@ -945,7 +961,7 @@ app.post("/api/frontend/live/:id/signal/viewer-join", requireUserAuth, (req, res
     room.viewers.set(viewerId, {
       answer: null,
       viewerCandidates: [],
-      hostToViewerCandidates: []
+      hostToViewerCandidates: [...room.hostCandidates]
     });
   }
 
@@ -960,7 +976,15 @@ app.post("/api/frontend/live/:id/signal/viewer-join", requireUserAuth, (req, res
 app.post("/api/frontend/live/:id/signal/viewer-answer", requireUserAuth, (req, res) => {
   const room = getOrCreateRoom(req.params.id);
   const viewerId = String(req.body.viewerId || "").trim();
-  const vEntry = room.viewers.get(viewerId);
+  let vEntry = room.viewers.get(viewerId);
+  if (!vEntry && viewerId) {
+    vEntry = {
+      answer: null,
+      viewerCandidates: [],
+      hostToViewerCandidates: [...room.hostCandidates]
+    };
+    room.viewers.set(viewerId, vEntry);
+  }
   if (vEntry && req.body.answer) {
     vEntry.answer = req.body.answer;
   }
@@ -970,7 +994,15 @@ app.post("/api/frontend/live/:id/signal/viewer-answer", requireUserAuth, (req, r
 app.post("/api/frontend/live/:id/signal/viewer-candidate", requireUserAuth, (req, res) => {
   const room = getOrCreateRoom(req.params.id);
   const viewerId = String(req.body.viewerId || "").trim();
-  const vEntry = room.viewers.get(viewerId);
+  let vEntry = room.viewers.get(viewerId);
+  if (!vEntry && viewerId) {
+    vEntry = {
+      answer: null,
+      viewerCandidates: [],
+      hostToViewerCandidates: [...room.hostCandidates]
+    };
+    room.viewers.set(viewerId, vEntry);
+  }
   if (vEntry && req.body.candidate) {
     vEntry.viewerCandidates.push(req.body.candidate);
   }
