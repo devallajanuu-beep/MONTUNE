@@ -6,8 +6,7 @@ const THEME_STORAGE_KEY = "montune_theme_mode";
 const SESSION_TOKEN_KEY = "montune_active_session_token";
 const FOLLOWING_STORAGE_KEY = "montune_circle_following";
 
-// Replace with your Web Client ID from Google Cloud Console
-const GOOGLE_CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com";
+const GOOGLE_CLIENT_ID = "293321300359-7d81eb7h9tig6hemqsonms3t0l9mvo5t.apps.googleusercontent.com";
 
 const RTC_CONFIG = {
   iceServers: [
@@ -248,6 +247,14 @@ function toggleFollow(email) {
   renderEverything();
 }
 
+function switchAuthTabs(loginBtnId, signupBtnId, loginFormId, signupFormId, mode) {
+  const isLogin = mode === "login";
+  document.getElementById(loginBtnId)?.classList.toggle("active", isLogin);
+  document.getElementById(signupBtnId)?.classList.toggle("active", !isLogin);
+  document.getElementById(loginFormId)?.classList.toggle("hidden", !isLogin);
+  document.getElementById(signupFormId)?.classList.toggle("hidden", isLogin);
+}
+
 function openModal(id) {
   document.getElementById(id)?.classList.remove("hidden");
   if (id === "accountModal") {
@@ -271,6 +278,46 @@ async function completeAuthenticatedSession(token, user) {
     const next = pendingDeepLink;
     pendingDeepLink = null;
     executeDeepLink(next);
+  }
+}
+
+async function submitManualLogin(email, password, errorElId) {
+  const errEl = document.getElementById(errorElId);
+  if (errEl) errEl.textContent = "";
+  try {
+    const res = await fetch(`${API_BASE}/api/frontend/users/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.user || !data.token) {
+      if (errEl) errEl.textContent = data.error || "Invalid email or password.";
+      return;
+    }
+    await completeAuthenticatedSession(data.token, data.user);
+  } catch (err) {
+    if (errEl) errEl.textContent = err?.message || "Network error during login.";
+  }
+}
+
+async function submitManualSignup(payload, errorElId) {
+  const errEl = document.getElementById(errorElId);
+  if (errEl) errEl.textContent = "";
+  try {
+    const res = await fetch(`${API_BASE}/api/frontend/users/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok || !data.user || !data.token) {
+      if (errEl) errEl.textContent = data.error || "Could not create account.";
+      return;
+    }
+    await completeAuthenticatedSession(data.token, data.user);
+  } catch (err) {
+    if (errEl) errEl.textContent = err?.message || "Network error during sign up.";
   }
 }
 
@@ -342,7 +389,7 @@ function triggerGoogleAccountChooser(statusElementId) {
         retryClient.requestAccessToken({ prompt: "select_account" });
       } else if (activeGoogleStatusEl) {
         activeGoogleStatusEl.textContent =
-          "Could not load Google Sign-In. Check network/adblockers and authorized origins.";
+          "Could not load Google Sign-In. Check authorized origins in Google Cloud Console.";
       }
     }, 500);
     return;
@@ -373,6 +420,66 @@ function initKeepUsingGoogle() {
     modalBtn.onclick = () => triggerGoogleAccountChooser("modalGoogleAuthStatus");
   }
 }
+
+document.getElementById("gateTabLogin")?.addEventListener("click", () => {
+  switchAuthTabs("gateTabLogin", "gateTabSignup", "gateManualLoginForm", "gateManualSignupForm", "login");
+});
+
+document.getElementById("gateTabSignup")?.addEventListener("click", () => {
+  switchAuthTabs("gateTabLogin", "gateTabSignup", "gateManualLoginForm", "gateManualSignupForm", "signup");
+});
+
+document.getElementById("modalTabLogin")?.addEventListener("click", () => {
+  switchAuthTabs("modalTabLogin", "modalTabSignup", "modalManualLoginForm", "modalManualSignupForm", "login");
+});
+
+document.getElementById("modalTabSignup")?.addEventListener("click", () => {
+  switchAuthTabs("modalTabLogin", "modalTabSignup", "modalManualLoginForm", "modalManualSignupForm", "signup");
+});
+
+document.getElementById("gateManualLoginForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await submitManualLogin(
+    document.getElementById("gateLoginEmail").value.trim(),
+    document.getElementById("gateLoginPassword").value,
+    "gateLoginError"
+  );
+});
+
+document.getElementById("gateManualSignupForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await submitManualSignup(
+    {
+      name: document.getElementById("gateSignupName").value.trim(),
+      channelName: document.getElementById("gateSignupChannel").value.trim(),
+      email: document.getElementById("gateSignupEmail").value.trim(),
+      password: document.getElementById("gateSignupPassword").value
+    },
+    "gateSignupError"
+  );
+});
+
+document.getElementById("modalManualLoginForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await submitManualLogin(
+    document.getElementById("modalLoginEmail").value.trim(),
+    document.getElementById("modalLoginPassword").value,
+    "modalLoginError"
+  );
+});
+
+document.getElementById("modalManualSignupForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await submitManualSignup(
+    {
+      name: document.getElementById("modalSignupName").value.trim(),
+      channelName: document.getElementById("modalSignupChannel").value.trim(),
+      email: document.getElementById("modalSignupEmail").value.trim(),
+      password: document.getElementById("modalSignupPassword").value
+    },
+    "modalSignupError"
+  );
+});
 
 function openProfileOrAuth() {
   const user = getUser();
@@ -613,7 +720,7 @@ function renderStudio() {
   if (!user || !getAuthToken()) {
     box.innerHTML = `
       <h2 style="margin:0 0 8px;">Creator Profile &amp; Channel Settings</h2>
-      <p class="muted" style="margin-bottom:14px;">Sign in with your Google account to view and edit your MONTUNE page.</p>
+      <p class="muted" style="margin-bottom:14px;">Sign in with Google or your email and password to view and edit your MONTUNE page.</p>
       <button type="button" class="btn-gold-pill" onclick="setWorkspaceLocked(true)">Sign In</button>`;
     return;
   }

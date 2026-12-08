@@ -57,7 +57,7 @@
           <div class="hero-copy">
             <span class="eyebrow">INDIVIDUAL CREATOR WORKSPACE</span>
             <h1>Your MONTUNE Page, Cinema, Pulse &amp; Sonic</h1>
-            <p>Sign in with your Google account, customize your profile photo and settings, and publish long-form videos (up to 2 hours), Pulse Shorts (&lt; 90s), or Sonic tracks.</p>
+            <p>Sign in with Google or email/password, customize your profile photo and settings, and publish long-form videos (up to 2 hours), Pulse Shorts (&lt; 90s), or Sonic tracks.</p>
             <div class="hero-cta-row">
               <button type="button" class="btn-gold-pill" id="heroUploadBtn">Upload Video / Short / Audio</button>
               <button type="button" class="btn-live-pill" id="heroGoLiveBtn">● Go Live Now</button>
@@ -172,19 +172,53 @@
     </main>
   </div>
 
-  <!-- GOOGLE SIGN-IN / SIGN-UP GATE OVERLAY -->
+  <!-- GOOGLE + MANUAL LOGIN / SIGN-UP GATE OVERLAY -->
   <div id="credentialGateOverlay" class="gate-overlay">
     <div class="gate-card google-only-card">
       <div class="brand-emblem google-gate-emblem">M</div>
       <div class="google-auth-heading">Login or Sign Up</div>
-      <p class="muted google-gate-sub">Choose your Google account to create your MONTUNE page or sign back in.</p>
+      <p class="muted google-gate-sub">Continue with Google or sign in / create an account manually.</p>
 
       <button type="button" id="keepUsingGoogleBtn" class="keep-google-btn">
         <span>Keep Using Google</span>
         <span class="google-g-badge" aria-hidden="true">G</span>
       </button>
-
       <div id="googleAuthStatus" class="form-error"></div>
+
+      <div class="auth-divider"><span>OR</span></div>
+
+      <div class="auth-mode-tabs">
+        <button type="button" id="gateTabLogin" class="auth-tab-btn active">Manual Login</button>
+        <button type="button" id="gateTabSignup" class="auth-tab-btn">Manual Sign Up</button>
+      </div>
+
+      <form id="gateManualLoginForm" class="modal-form auth-panel">
+        <label>Email
+          <input id="gateLoginEmail" type="email" placeholder="you@example.com" required />
+        </label>
+        <label>Password
+          <input id="gateLoginPassword" type="password" placeholder="Enter password" required />
+        </label>
+        <div id="gateLoginError" class="form-error"></div>
+        <button type="submit" class="btn-gold-pill full-w">Login with Email</button>
+      </form>
+
+      <form id="gateManualSignupForm" class="modal-form auth-panel hidden">
+        <label>Your Name
+          <input id="gateSignupName" type="text" placeholder="Your name" required />
+        </label>
+        <label>Channel / Page Name
+          <input id="gateSignupChannel" type="text" placeholder="Your channel name" required />
+        </label>
+        <label>Email
+          <input id="gateSignupEmail" type="email" placeholder="you@example.com" required />
+        </label>
+        <label>Password (min 6 chars)
+          <input id="gateSignupPassword" type="password" minlength="6" placeholder="Create password" required />
+        </label>
+        <div id="gateSignupError" class="form-error"></div>
+        <button type="submit" class="btn-gold-pill full-w">Create Account</button>
+      </form>
     </div>
   </div>
 
@@ -321,20 +355,55 @@
     </div>
   </div>
 
-  <!-- ACCOUNT MODAL (KEEP USING GOOGLE) -->
+  <!-- ACCOUNT MODAL (GOOGLE + MANUAL LOGIN / SIGN UP) -->
   <div id="accountModal" class="modal-overlay hidden">
     <div class="modal-card google-only-card">
       <div class="modal-head">
-        <h3>MONTUNE Google Account</h3>
+        <h3>MONTUNE Account</h3>
         <button type="button" class="close-x" onclick="closeModal('accountModal')">✕</button>
       </div>
       <div class="google-auth-heading">Login or Sign Up</div>
-      <p class="muted google-gate-sub">Continue with your Google account to create or access your MONTUNE channel.</p>
+      <p class="muted google-gate-sub">Continue with Google or use your email and password.</p>
       <button type="button" id="modalKeepUsingGoogleBtn" class="keep-google-btn">
         <span>Keep Using Google</span>
         <span class="google-g-badge" aria-hidden="true">G</span>
       </button>
       <div id="modalGoogleAuthStatus" class="form-error"></div>
+
+      <div class="auth-divider"><span>OR</span></div>
+
+      <div class="auth-mode-tabs">
+        <button type="button" id="modalTabLogin" class="auth-tab-btn active">Manual Login</button>
+        <button type="button" id="modalTabSignup" class="auth-tab-btn">Manual Sign Up</button>
+      </div>
+
+      <form id="modalManualLoginForm" class="modal-form auth-panel">
+        <label>Email
+          <input id="modalLoginEmail" type="email" placeholder="you@example.com" required />
+        </label>
+        <label>Password
+          <input id="modalLoginPassword" type="password" placeholder="Enter password" required />
+        </label>
+        <div id="modalLoginError" class="form-error"></div>
+        <button type="submit" class="btn-gold-pill full-w">Login with Email</button>
+      </form>
+
+      <form id="modalManualSignupForm" class="modal-form auth-panel hidden">
+        <label>Your Name
+          <input id="modalSignupName" type="text" placeholder="Your name" required />
+        </label>
+        <label>Channel / Page Name
+          <input id="modalSignupChannel" type="text" placeholder="Your channel name" required />
+        </label>
+        <label>Email
+          <input id="modalSignupEmail" type="email" placeholder="you@example.com" required />
+        </label>
+        <label>Password (min 6 chars)
+          <input id="modalSignupPassword" type="password" minlength="6" placeholder="Create password" required />
+        </label>
+        <div id="modalSignupError" class="form-error"></div>
+        <button type="submit" class="btn-gold-pill full-w">Create Account</button>
+      </form>
     </div>
   </div>
 
