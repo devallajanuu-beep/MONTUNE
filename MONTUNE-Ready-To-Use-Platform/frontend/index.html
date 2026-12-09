@@ -27,6 +27,7 @@
     <div class="top-actions">
       <button type="button" id="themeToggleBtn" class="btn-glass" title="Switch Dark / Bright Theme">☀ Bright</button>
       <button type="button" id="topGoLiveBtn" class="btn-live-pill">● Go Live</button>
+      <button type="button" id="topEditVideoBtn" class="btn-glass">🎬 Edit Video</button>
       <button type="button" id="topPublishBtn" class="btn-gold-pill">+ Create / Upload</button>
       <button type="button" id="accountTriggerBtn" class="account-chip">
         <img id="headerAvatarImg" class="header-avatar-img hidden" alt="Profile" />
@@ -62,6 +63,7 @@
             <p>Sign in with Google or email/password, customize your profile photo and settings, and publish long-form videos (up to 2 hours), Pulse Shorts (&lt; 90s), or Sonic tracks.</p>
             <div class="hero-cta-row">
               <button type="button" class="btn-gold-pill" id="heroUploadBtn">Upload Video / Short / Audio</button>
+              <button type="button" class="btn-glass" id="heroEditVideoBtn">🎬 Edit &amp; Upload Video</button>
               <button type="button" class="btn-live-pill" id="heroGoLiveBtn">● Go Live Now</button>
               <button type="button" class="btn-glass" id="heroPulseBtn">Watch Pulse Shorts</button>
               <button type="button" class="btn-glass" id="heroHistoryBtn">Watch History</button>
@@ -288,6 +290,125 @@
         <div id="goLiveError" class="form-error"></div>
         <button type="submit" class="btn-live-pill full-w">● Go Live Now</button>
       </form>
+    </div>
+  </div>
+
+  <!-- DAVINCI / PREMIERE-STYLE VIDEO EDITOR & UPLOAD MODAL -->
+  <div id="videoEditorModal" class="modal-overlay hidden">
+    <div class="modal-card theater-card" style="max-width:960px;width:95%;">
+      <div class="modal-head">
+        <h3>MONTUNE Cut &amp; Color Video Editor</h3>
+        <button type="button" class="close-x" onclick="closeMontuneEditor()">✕</button>
+      </div>
+
+      <div class="modal-form" style="gap:12px;">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+          <label class="btn-glass" style="cursor:pointer;margin:0;">
+            Load Source Video
+            <input id="editorSourceFile" type="file" accept="video/*" class="hidden" />
+          </label>
+          <button type="button" id="editorPlayToggleBtn" class="btn-gold-pill">▶ Preview Edit</button>
+          <button type="button" id="editorSplitBtn" class="btn-glass">✂ Split at Playhead</button>
+          <span id="editorTimeReadout" class="muted" style="font-size:12px;">0.0s / 0.0s</span>
+        </div>
+
+        <div style="background:#070a12;border-radius:10px;padding:10px;display:flex;justify-content:center;">
+          <canvas id="editorPreviewCanvas" width="800" height="450" style="max-width:100%;border-radius:8px;background:#000;"></canvas>
+          <video id="editorSourceVideo" playsinline crossorigin="anonymous" class="hidden"></video>
+        </div>
+
+        <div class="two-col">
+          <label>Trim In (sec)
+            <input id="editorTrimStart" type="number" min="0" step="0.5" value="0" />
+          </label>
+          <label>Trim Out (sec)
+            <input id="editorTrimEnd" type="number" min="0.5" step="0.5" value="30" />
+          </label>
+        </div>
+
+        <div class="two-col">
+          <label>Transition Effect
+            <select id="editorTransitionType">
+              <option value="none">Direct Cut</option>
+              <option value="crossfade">Cross-Dissolve Fade</option>
+              <option value="dip_black">Dip to Black</option>
+              <option value="slide_left">Slide Wipe Left</option>
+              <option value="zoom_punch">Zoom Punch</option>
+            </select>
+          </label>
+          <label>Transition Duration (sec)
+            <input id="editorTransitionDur" type="number" min="0.2" max="4" step="0.2" value="0.8" />
+          </label>
+        </div>
+
+        <div class="two-col">
+          <label>Resolve / Lumetri LUT Look
+            <select id="editorLutPreset">
+              <option value="none">Natural / Rec.709</option>
+              <option value="teal_orange">Teal &amp; Orange Cinema</option>
+              <option value="film_print">2383 Film Print</option>
+              <option value="noir">High-Contrast Noir</option>
+              <option value="vivid_pop">Vibrant Creator Pop</option>
+            </select>
+          </label>
+          <label>Aspect Framing
+            <select id="editorAspectRatio">
+              <option value="16:9">16:9 Widescreen (800x450)</option>
+              <option value="9:16">9:16 Pulse Short (450x800)</option>
+              <option value="1:1">1:1 Square (600x600)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="two-col">
+          <label>Brightness (<span id="editorBrightVal">100</span>%)
+            <input id="editorBrightness" type="range" min="40" max="160" value="100" />
+          </label>
+          <label>Contrast (<span id="editorContrastVal">100</span>%)
+            <input id="editorContrast" type="range" min="40" max="180" value="100" />
+          </label>
+        </div>
+
+        <div class="two-col">
+          <label>Saturation (<span id="editorSatVal">100</span>%)
+            <input id="editorSaturation" type="range" min="0" max="200" value="100" />
+          </label>
+          <label>Speed (<span id="editorSpeedVal">1.0</span>x) &amp; Audio Gain (<span id="editorGainVal">100</span>%)
+            <div style="display:flex;gap:8px;">
+              <input id="editorSpeed" type="range" min="0.5" max="2" step="0.25" value="1" />
+              <input id="editorGain" type="range" min="0" max="150" step="5" value="100" />
+            </div>
+          </label>
+        </div>
+
+        <div class="two-col">
+          <label>Title / Lower-Third Overlay Text
+            <input id="editorTitleOverlay" type="text" placeholder="Optional caption or title overlay..." />
+          </label>
+          <label>Upload Format
+            <select id="editorPubType">
+              <option value="auto">Auto (&lt;90s = Pulse Short)</option>
+              <option value="video">Video (up to 2h)</option>
+              <option value="short">Pulse Short (&lt;90s)</option>
+            </select>
+          </label>
+        </div>
+
+        <label>Edited Release Title
+          <input id="editorPubTitle" type="text" placeholder="Enter title for MONTUNE..." />
+        </label>
+        <label>Description
+          <textarea id="editorPubDesc" rows="2" placeholder="Describe your edited video..."></textarea>
+        </label>
+
+        <div id="editorStatus" class="muted" style="font-size:12px;"></div>
+        <div id="editorError" class="form-error"></div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button type="button" id="editorRenderAndUploadBtn" class="btn-gold-pill" style="flex:1;">Render &amp; Upload Edited Video</button>
+          <button type="button" id="editorDownloadBtn" class="btn-glass">⬇ Download Edited File</button>
+        </div>
+      </div>
     </div>
   </div>
 

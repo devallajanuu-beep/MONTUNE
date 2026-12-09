@@ -55,6 +55,13 @@ let montuneAudioCtx = null;
 let googleTokenClient = null;
 let activeGoogleStatusEl = null;
 
+// DaVinci / Premiere-style Video Editor state
+let editorRafId = null;
+let editorAudioCtx = null;
+let editorAudioSource = null;
+let editorGainNode = null;
+let editorObjectUrl = "";
+
 function esc(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -215,6 +222,7 @@ function getUser() {
 
 function setUser(user) {
   currentSessionUser = user || null;
+  refreshPointsUi();
 }
 
 function setWorkspaceLocked(locked) {
@@ -239,6 +247,7 @@ function clearPrivateWorkspaceState() {
   storedHostOfferDesc = null;
   stopHostWebRtc();
   stopViewerWebRtc();
+  refreshPointsUi();
   renderEverything();
 }
 
@@ -558,6 +567,7 @@ function navigateView(viewName) {
   if (viewName === "circle") renderCircle();
   if (viewName === "vip") renderVipView();
   if (viewName === "studio") renderStudio();
+  if (viewName === "points") refreshPointsUi();
 }
 
 function updateAccountHeader() {
@@ -771,6 +781,8 @@ function renderStudio() {
       <span><strong>${user.followers || 0}</strong> Followers</span>
       <span><strong>${applause}</strong> Total Likes Received</span>
       <span><strong>${likedCount}</strong> Saved Sonic &amp; Video Likes</span>
+      <span><strong>${Number(user.points || 0)}</strong> Available Points</span>
+      <span><strong>${Number(user.claimedPoints || 0)}</strong> Claimed VIP Points</span>
     </div>`;
 }
 
@@ -1707,6 +1719,575 @@ document.getElementById("liveEndBtn")?.addEventListener("click", async () => {
   await fetchLiveStreams();
 });
 
+// ============================================================================
+// POINTS SYSTEM (WATCH AD = 40 PTS, TASK = 50 PTS, VIP EXCHANGE = 250 PTS)
+// ============================================================================
+function refreshPointsUi() {
+  const user = getUser();
+  const pts = Number(user?.points || 0);
+  const claimed = Number(user?.claimedPoints || 0);
+  const isVip = Boolean(user?.isVip);
+
+  const balEl = document.getElementById("userPointsBalance");
+  const claimedEl = document.getElementById("userClaimedPoints");
+  const badgeEl = document.getElementById("vipBadgeStatus");
+  const redeemBtn = document.getElementById("exchangeVipBtn");
+
+  if (balEl) balEl.textContent = String(pts);
+  if (claimedEl) claimedEl.textContent = String(claimed);
+  if (badgeEl) badgeEl.textContent = isVip ? "★ VIP Active" : "Standard Account";
+  if (redeemBtn) {
+    redeemBtn.disabled = !user || !getAuthToken() || pts < 250;
+    redeemBtn.textContent = isVip
+      ? "★ VIP Active (Exchange 250 Pts)"
+      : "★ Exchange 250 Pts for VIP";
+  }
+}
+
+async function handleWatchAdEarn() {
+  const statusEl = document.getElementById("pointsActionStatus");
+  if (!getUser() || !getAuthToken()) {
+    setWorkspaceLocked(true);
+    return;
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/frontend/points/watch-ad`, {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ adTitle: "MONTUNE Reward Ad" })
+    });
+    const data = await parseApiJson(res);
+    if (!res.ok) {
+      if (statusEl) statusEl.textContent = data.error || "Could not claim ad points.";
+      return;
+    }
+    if (data.user) setUser(data.user);
+    updateAccountHeader();
+    renderStudio();
+    if (statusEl) statusEl.textContent = `+40 points added! Balance: ${data.points} pts.`;
+  } catch (_) {
+    if (statusEl) statusEl.textContent = "Network error while awarding ad points.";
+  }
+}
+
+async function handleCompleteTaskEarn() {
+  const statusEl = document.getElementById("pointsActionStatus");
+  if (!getUser() || !getAuthToken()) {
+    setWorkspaceLocked(true);
+    return;
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/frontend/points/complete-task`, {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ taskName: "Daily Creator Check-In" })
+    });
+    const data = await parseApiJson(res);
+    if (!res.ok) {
+      if (statusEl) statusEl.textContent = data.error || "Could not claim task points.";
+      return;
+    }
+    if (data.user) setUser(data.user);
+    updateAccountHeader();
+    renderStudio();
+    if (statusEl) statusEl.textContent = `+50 points added! Balance: ${data.points} pts.`;
+  } catch (_) {
+    if (statusEl) statusEl.textContent = "Network error while awarding task points.";
+  }
+}
+
+async function handleExchangeVip() {
+  const statusEl = document.getElementById("pointsActionStatus");
+  if (!getUser() || !getAuthToken()) {
+    setWorkspaceLocked(true);
+    return;
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/frontend/points/redeem-vip`, {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" })
+    });
+    const data = await parseApiJson(res);
+    if (!res.ok) {
+      if (statusEl) statusEl.textContent = data.error || "Need 250 points to redeem VIP.";
+      return;
+    }
+    if (data.user) setUser(data.user);
+    updateAccountHeader();
+    renderStudio();
+    await syncAllData();
+    if (statusEl) {
+      statusEl.textContent = `VIP membership unlocked! Claimed points: ${data.claimedPoints} pts, Remaining: ${data.points} pts.`;
+    }
+  } catch (_) {
+    if (statusEl) statusEl.textContent = "Network error while exchanging points for VIP.";
+  }
+}
+
+document.getElementById("watchAdEarnBtn")?.addEventListener("click", handleWatchAdEarn);
+document.getElementById("completeTaskEarnBtn")?.addEventListener("click", handleCompleteTaskEarn);
+document.getElementById("exchangeVipBtn")?.addEventListener("click", handleExchangeVip);
+
+// ============================================================================
+// DAVINCI / PREMIERE-STYLE VIDEO EDITOR & UPLOAD WORKFLOW
+// ============================================================================
+function buildEditorFilterCss() {
+  const b = Number(document.getElementById("editorBrightness")?.value || 100);
+  const c = Number(document.getElementById("editorContrast")?.value || 100);
+  const s = Number(document.getElementById("editorSaturation")?.value || 100);
+  const lut = String(document.getElementById("editorLutPreset")?.value || "none");
+
+  const parts = [`brightness(${b}%)`, `contrast(${c}%)`, `saturate(${s}%)`];
+  if (lut === "teal_orange") {
+    parts.push("hue-rotate(-10deg)", "contrast(112%)", "saturate(122%)");
+  } else if (lut === "film_print") {
+    parts.push("sepia(14%)", "contrast(116%)", "brightness(97%)");
+  } else if (lut === "noir") {
+    parts.push("grayscale(100%)", "contrast(135%)");
+  } else if (lut === "vivid_pop") {
+    parts.push("saturate(145%)", "contrast(108%)");
+  }
+  return parts.join(" ");
+}
+
+function applyEditorAspectSize() {
+  const ratio = String(document.getElementById("editorAspectRatio")?.value || "16:9");
+  const canvas = document.getElementById("editorPreviewCanvas");
+  if (!canvas) return;
+  if (ratio === "9:16") {
+    canvas.width = 450;
+    canvas.height = 800;
+  } else if (ratio === "1:1") {
+    canvas.width = 600;
+    canvas.height = 600;
+  } else {
+    canvas.width = 800;
+    canvas.height = 450;
+  }
+}
+
+function drawEditorFrame() {
+  const canvas = document.getElementById("editorPreviewCanvas");
+  const video = document.getElementById("editorSourceVideo");
+  if (!canvas || !video) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const trimStart = Math.max(0, Number(document.getElementById("editorTrimStart")?.value || 0));
+  const rawTrimEnd = Number(document.getElementById("editorTrimEnd")?.value || 0);
+  const mediaDur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : rawTrimEnd;
+  const trimEnd = rawTrimEnd > trimStart ? Math.min(rawTrimEnd, mediaDur || rawTrimEnd) : mediaDur;
+
+  const speed = Number(document.getElementById("editorSpeed")?.value || 1);
+  if (!video.paused && video.playbackRate !== speed) {
+    video.playbackRate = speed;
+  }
+
+  if (trimEnd > trimStart && video.currentTime >= trimEnd) {
+    video.currentTime = trimStart;
+  }
+
+  const transType = String(document.getElementById("editorTransitionType")?.value || "none");
+  const transDur = Math.max(0.2, Number(document.getElementById("editorTransitionDur")?.value || 0.8));
+  const elapsedInClip = Math.max(0, video.currentTime - trimStart);
+  const remainingInClip = trimEnd > trimStart ? Math.max(0, trimEnd - video.currentTime) : 999;
+
+  let tFactor = 0;
+  if (transType !== "none") {
+    if (elapsedInClip < transDur) {
+      tFactor = 1 - elapsedInClip / transDur;
+    } else if (remainingInClip < transDur) {
+      tFactor = 1 - remainingInClip / transDur;
+    }
+  }
+
+  ctx.save();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#05070d";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (video.readyState >= 2) {
+    ctx.save();
+    ctx.filter = buildEditorFilterCss();
+
+    let dx = 0;
+    let dy = 0;
+    let dw = canvas.width;
+    let dh = canvas.height;
+
+    if (tFactor > 0 && transType === "crossfade") {
+      ctx.globalAlpha = Math.max(0.15, 1 - tFactor * 0.85);
+    } else if (tFactor > 0 && transType === "zoom_punch") {
+      const scale = 1 + tFactor * 0.18;
+      dw = canvas.width * scale;
+      dh = canvas.height * scale;
+      dx = (canvas.width - dw) / 2;
+      dy = (canvas.height - dh) / 2;
+    } else if (tFactor > 0 && transType === "slide_left") {
+      dx = -canvas.width * tFactor * 0.35;
+    }
+
+    ctx.drawImage(video, dx, dy, dw, dh);
+    ctx.restore();
+
+    if (tFactor > 0 && transType === "dip_black") {
+      ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.92, tFactor * 0.92)})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+  } else {
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 16px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Load a video file to preview edits", canvas.width / 2, canvas.height / 2);
+  }
+
+  const overlayText = String(document.getElementById("editorTitleOverlay")?.value || "").trim();
+  if (overlayText) {
+    const padX = 18;
+    const boxH = 38;
+    const boxY = canvas.height - 64;
+    ctx.fillStyle = "rgba(10, 15, 28, 0.78)";
+    ctx.fillRect(24, boxY, canvas.width - 48, boxH);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 16px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(overlayText, 24 + padX, boxY + 24);
+  }
+
+  ctx.restore();
+
+  const readout = document.getElementById("editorTimeReadout");
+  if (readout) {
+    const cur = Number(video.currentTime || 0).toFixed(1);
+    const end = Number(trimEnd || mediaDur || 0).toFixed(1);
+    readout.textContent = `${cur}s / ${end}s`;
+  }
+
+  editorRafId = requestAnimationFrame(drawEditorFrame);
+}
+
+function ensureEditorAudioGain() {
+  const video = document.getElementById("editorSourceVideo");
+  const gainSlider = document.getElementById("editorGain");
+  if (!video || !gainSlider) return;
+
+  const gainVal = Number(gainSlider.value || 100) / 100;
+  try {
+    if (!editorAudioCtx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        editorAudioCtx = new AudioCtx();
+        editorAudioSource = editorAudioCtx.createMediaElementSource(video);
+        editorGainNode = editorAudioCtx.createGain();
+        editorAudioSource.connect(editorGainNode);
+        editorGainNode.connect(editorAudioCtx.destination);
+      }
+    }
+    if (editorAudioCtx && editorAudioCtx.state === "suspended") {
+      editorAudioCtx.resume().catch(() => {});
+    }
+    if (editorGainNode) {
+      editorGainNode.gain.value = gainVal;
+      video.muted = false;
+      return;
+    }
+  } catch (_) {}
+
+  video.muted = gainVal === 0;
+  video.volume = Math.min(1, Math.max(0, gainVal));
+}
+
+function openMontuneEditor() {
+  if (!getUser() || !getAuthToken()) {
+    setWorkspaceLocked(true);
+    return;
+  }
+  const modal = document.getElementById("videoEditorModal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  applyEditorAspectSize();
+  if (!editorRafId) {
+    editorRafId = requestAnimationFrame(drawEditorFrame);
+  }
+}
+
+window.closeMontuneEditor = function () {
+  const modal = document.getElementById("videoEditorModal");
+  const video = document.getElementById("editorSourceVideo");
+  if (video && !video.paused) {
+    video.pause();
+  }
+  if (editorRafId) {
+    cancelAnimationFrame(editorRafId);
+    editorRafId = null;
+  }
+  if (modal) {
+    modal.classList.add("hidden");
+  }
+};
+
+async function renderEditedVideoBlob(onProgress) {
+  const canvas = document.getElementById("editorPreviewCanvas");
+  const video = document.getElementById("editorSourceVideo");
+  if (!canvas || !video || !video.src) {
+    throw new Error("Please select a source video first.");
+  }
+
+  ensureEditorAudioGain();
+  const trimStart = Math.max(0, Number(document.getElementById("editorTrimStart")?.value || 0));
+  const rawTrimEnd = Number(document.getElementById("editorTrimEnd")?.value || 0);
+  const mediaDur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : rawTrimEnd;
+  const trimEnd = rawTrimEnd > trimStart ? Math.min(rawTrimEnd, mediaDur || rawTrimEnd) : mediaDur;
+  const speed = Math.max(0.25, Number(document.getElementById("editorSpeed")?.value || 1));
+
+  if (!(trimEnd > trimStart)) {
+    throw new Error("Trim Out must be greater than Trim In.");
+  }
+
+  const canvasStream = canvas.captureStream(30);
+  const combinedTracks = [...canvasStream.getVideoTracks()];
+
+  if (editorAudioCtx && editorGainNode) {
+    const dest = editorAudioCtx.createMediaStreamDestination();
+    editorGainNode.connect(dest);
+    combinedTracks.push(...dest.stream.getAudioTracks());
+  } else if (typeof video.captureStream === "function") {
+    combinedTracks.push(...video.captureStream().getAudioTracks());
+  }
+
+  const mixedStream = new MediaStream(combinedTracks);
+  const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
+    ? "video/webm;codecs=vp9,opus"
+    : MediaRecorder.isTypeSupported("video/webm")
+      ? "video/webm"
+      : "";
+
+  const recorder = mimeType
+    ? new MediaRecorder(mixedStream, { mimeType })
+    : new MediaRecorder(mixedStream);
+
+  const chunks = [];
+  recorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+  };
+
+  video.pause();
+  video.currentTime = trimStart;
+  video.playbackRate = speed;
+
+  await new Promise((resolve) => {
+    const onSeeked = () => {
+      video.removeEventListener("seeked", onSeeked);
+      resolve();
+    };
+    video.addEventListener("seeked", onSeeked);
+  });
+
+  const expectedWallMs = Math.max(500, ((trimEnd - trimStart) / speed) * 1000);
+
+  return await new Promise((resolve, reject) => {
+    let finished = false;
+    const finishRecording = () => {
+      if (finished) return;
+      finished = true;
+      clearInterval(progressTimer);
+      clearTimeout(safetyTimer);
+      video.pause();
+      if (recorder.state !== "inactive") {
+        try {
+          recorder.stop();
+        } catch (_) {}
+      }
+    };
+
+    recorder.onerror = () => {
+      finishRecording();
+      reject(new Error("Failed to render edited video in browser."));
+    };
+
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: mimeType || "video/webm" });
+      if (!blob.size) {
+        reject(new Error("Rendered video file is empty."));
+        return;
+      }
+      resolve({
+        blob,
+        durationSeconds: Math.max(1, Math.round((trimEnd - trimStart) / speed))
+      });
+    };
+
+    recorder.start(250);
+    video.play().catch(() => {});
+
+    const startWall = Date.now();
+    const progressTimer = setInterval(() => {
+      const elapsed = Date.now() - startWall;
+      const pct = Math.min(99, Math.round((elapsed / expectedWallMs) * 100));
+      if (typeof onProgress === "function") onProgress(pct);
+      if (video.currentTime >= trimEnd - 0.05 || elapsed >= expectedWallMs + 1500) {
+        finishRecording();
+      }
+    }, 150);
+
+    const safetyTimer = setTimeout(finishRecording, expectedWallMs + 3000);
+  });
+}
+
+document.getElementById("topEditVideoBtn")?.addEventListener("click", openMontuneEditor);
+document.getElementById("heroEditVideoBtn")?.addEventListener("click", openMontuneEditor);
+
+document.getElementById("editorSourceFile")?.addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  const video = document.getElementById("editorSourceVideo");
+  const titleInput = document.getElementById("editorPubTitle");
+  const trimStartEl = document.getElementById("editorTrimStart");
+  const trimEndEl = document.getElementById("editorTrimEnd");
+  const errEl = document.getElementById("editorError");
+  if (errEl) errEl.textContent = "";
+  if (!file || !video) return;
+
+  if (editorObjectUrl) {
+    URL.revokeObjectURL(editorObjectUrl);
+  }
+  editorObjectUrl = URL.createObjectURL(file);
+  video.src = editorObjectUrl;
+
+  if (titleInput && !titleInput.value.trim()) {
+    titleInput.value = file.name.replace(/\.[^.]+$/, "");
+  }
+
+  video.onloadedmetadata = () => {
+    const dur = Number.isFinite(video.duration) && video.duration > 0 ? Math.min(7200, Math.round(video.duration)) : 30;
+    if (trimStartEl) trimStartEl.value = "0";
+    if (trimEndEl) trimEndEl.value = String(dur);
+  };
+});
+
+document.getElementById("editorPlayToggleBtn")?.addEventListener("click", () => {
+  const video = document.getElementById("editorSourceVideo");
+  const btn = document.getElementById("editorPlayToggleBtn");
+  if (!video || !video.src) return;
+  ensureEditorAudioGain();
+  if (video.paused) {
+    video.play().catch(() => {});
+    if (btn) btn.textContent = "⏸ Pause Preview";
+  } else {
+    video.pause();
+    if (btn) btn.textContent = "▶ Preview Edit";
+  }
+});
+
+document.getElementById("editorSplitBtn")?.addEventListener("click", () => {
+  const video = document.getElementById("editorSourceVideo");
+  const trimStartEl = document.getElementById("editorTrimStart");
+  const statusEl = document.getElementById("editorStatus");
+  if (!video || !trimStartEl) return;
+  const splitPoint = Number(video.currentTime || 0);
+  if (splitPoint > 0) {
+    trimStartEl.value = String(Number(splitPoint.toFixed(1)));
+    if (statusEl) statusEl.textContent = `Trim In set to playhead (${trimStartEl.value}s).`;
+  }
+});
+
+["editorBrightness", "editorContrast", "editorSaturation", "editorSpeed", "editorGain"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("input", () => {
+    const b = document.getElementById("editorBrightness")?.value || "100";
+    const c = document.getElementById("editorContrast")?.value || "100";
+    const s = document.getElementById("editorSaturation")?.value || "100";
+    const sp = document.getElementById("editorSpeed")?.value || "1";
+    const g = document.getElementById("editorGain")?.value || "100";
+
+    if (document.getElementById("editorBrightVal")) document.getElementById("editorBrightVal").textContent = b;
+    if (document.getElementById("editorContrastVal")) document.getElementById("editorContrastVal").textContent = c;
+    if (document.getElementById("editorSatVal")) document.getElementById("editorSatVal").textContent = s;
+    if (document.getElementById("editorSpeedVal")) document.getElementById("editorSpeedVal").textContent = sp;
+    if (document.getElementById("editorGainVal")) document.getElementById("editorGainVal").textContent = g;
+    ensureEditorAudioGain();
+  });
+});
+
+document.getElementById("editorAspectRatio")?.addEventListener("change", applyEditorAspectSize);
+
+document.getElementById("editorDownloadBtn")?.addEventListener("click", async () => {
+  const errEl = document.getElementById("editorError");
+  const statusEl = document.getElementById("editorStatus");
+  if (errEl) errEl.textContent = "";
+  try {
+    if (statusEl) statusEl.textContent = "Rendering edited clip...";
+    const { blob } = await renderEditedVideoBlob((pct) => {
+      if (statusEl) statusEl.textContent = `Rendering edited clip... ${pct}%`;
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const safeTitle = (document.getElementById("editorPubTitle")?.value || "montune-edited").trim().replace(/[^a-z0-9-_]+/gi, "_");
+    a.href = url;
+    a.download = `${safeTitle}.webm`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    if (statusEl) statusEl.textContent = "Edited clip downloaded.";
+  } catch (err) {
+    if (errEl) errEl.textContent = err?.message || "Could not export edited video.";
+  }
+});
+
+document.getElementById("editorRenderAndUploadBtn")?.addEventListener("click", async () => {
+  const errEl = document.getElementById("editorError");
+  const statusEl = document.getElementById("editorStatus");
+  const submitBtn = document.getElementById("editorRenderAndUploadBtn");
+  if (errEl) errEl.textContent = "";
+
+  const title = String(document.getElementById("editorPubTitle")?.value || "").trim();
+  const description = String(document.getElementById("editorPubDesc")?.value || "").trim();
+  const type = String(document.getElementById("editorPubType")?.value || "auto");
+
+  if (!title) {
+    if (errEl) errEl.textContent = "Please enter a title before uploading.";
+    return;
+  }
+
+  try {
+    if (submitBtn) submitBtn.disabled = true;
+    if (statusEl) statusEl.textContent = "Rendering edited video...";
+
+    const { blob, durationSeconds } = await renderEditedVideoBlob((pct) => {
+      if (statusEl) statusEl.textContent = `Rendering edited video... ${pct}%`;
+    });
+
+    if (statusEl) statusEl.textContent = "Uploading edited video to MONTUNE...";
+    const editedFile = new File([blob], `${title.replace(/[^a-z0-9-_]+/gi, "_") || "edited_video"}.webm`, {
+      type: blob.type || "video/webm"
+    });
+
+    const formData = new FormData();
+    formData.append("title", title);
+    formData.append("description", description);
+    formData.append("type", type);
+    formData.append("durationSeconds", String(durationSeconds));
+    formData.append("mediaFile", editedFile);
+
+    const res = await fetch(`${API_BASE}/api/frontend/media`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: formData
+    });
+    const data = await parseApiJson(res);
+    if (!res.ok) {
+      throw new Error(data.error || "Upload failed.");
+    }
+
+    if (statusEl) statusEl.textContent = "Edited video uploaded!";
+    window.closeMontuneEditor();
+    await syncAllData();
+  } catch (err) {
+    if (errEl) errEl.textContent = err?.message || "Failed to render and upload video.";
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+});
+
 function renderEverything() {
   renderDiscover();
   renderPulse();
@@ -1714,6 +2295,7 @@ function renderEverything() {
   renderCircle();
   renderVipView();
   renderStudio();
+  refreshPointsUi();
 }
 
 async function validateSessionOnLoad() {
@@ -1844,6 +2426,7 @@ document.getElementById("heroGoLiveBtn")?.addEventListener("click", openGoLiveFl
 document.getElementById("topPublishBtn").addEventListener("click", openUploadFlow);
 document.getElementById("heroUploadBtn")?.addEventListener("click", openUploadFlow);
 document.getElementById("heroPulseBtn")?.addEventListener("click", () => navigateView("pulse"));
+document.getElementById("heroPointsBtn")?.addEventListener("click", () => navigateView("points"));
 document.getElementById("heroSettingsBtn")?.addEventListener("click", openProfileOrAuth);
 document.getElementById("liveViewStartBtn")?.addEventListener("click", openGoLiveFlow);
 document.getElementById("railPublishBtn").addEventListener("click", openUploadFlow);
