@@ -46,6 +46,7 @@
       <button type="button" class="rail-btn" data-view="vip"><span class="rail-ico">★</span><span>VIP Lounge</span></button>
       <button type="button" class="rail-btn" data-view="studio"><span class="rail-ico">▣</span><span>My Page</span></button>
       <button type="button" class="rail-btn" data-view="history"><span class="rail-ico">🕒</span><span>Watch History</span></button>
+      <button type="button" class="rail-btn" data-view="points"><span class="rail-ico">✦</span><span>Points &amp; VIP</span></button>
       <div class="rail-spacer"></div>
       <button type="button" class="rail-btn" id="railPublishBtn"><span class="rail-ico">＋</span><span>Upload</span></button>
     </aside>
@@ -64,6 +65,7 @@
               <button type="button" class="btn-live-pill" id="heroGoLiveBtn">● Go Live Now</button>
               <button type="button" class="btn-glass" id="heroPulseBtn">Watch Pulse Shorts</button>
               <button type="button" class="btn-glass" id="heroHistoryBtn">Watch History</button>
+              <button type="button" class="btn-glass" id="heroPointsBtn">Points &amp; VIP</button>
               <button type="button" class="btn-glass" id="heroSettingsBtn">Profile &amp; Settings</button>
             </div>
           </div>
@@ -172,6 +174,32 @@
 
       <section id="view-studio" class="stage-view">
         <div id="studioDashboard" class="studio-card"></div>
+      </section>
+
+      <section id="view-points" class="stage-view">
+        <div class="view-head">
+          <h2>Points Rewards &amp; VIP Exchange</h2>
+          <span id="vipBadgeStatus" class="pill-badge">Standard Account</span>
+        </div>
+
+        <div class="hero-stage">
+          <div class="hero-copy">
+            <span class="eyebrow">EARN &amp; EXCHANGE</span>
+            <h1>Watch Ads (+40) &amp; Complete Tasks (+50)</h1>
+            <p>Earn points by watching ads (+40) or completing tasks (+50), and exchange <strong>250 points</strong> to claim <strong>1 VIP Membership</strong>.</p>
+            <div class="hero-cta-row">
+              <button type="button" class="btn-gold-pill" id="watchAdEarnBtn">▶ Watch Ad (+40 Pts)</button>
+              <button type="button" class="btn-glass" id="completeTaskEarnBtn">✓ Complete Task (+50 Pts)</button>
+              <button type="button" class="btn-live-pill" id="exchangeVipBtn">★ Exchange 250 Pts for VIP</button>
+            </div>
+            <div id="pointsActionStatus" class="muted" style="margin-top:10px;font-size:13px;"></div>
+          </div>
+          <div class="hero-visual">
+            <div class="glass-stat"><span>Available Points</span><strong id="userPointsBalance">0</strong></div>
+            <div class="glass-stat"><span>Claimed VIP Points</span><strong id="userClaimedPoints">0</strong></div>
+            <div class="glass-stat"><span>VIP Cost</span><strong>250 Pts</strong></div>
+          </div>
+        </div>
       </section>
     </main>
   </div>

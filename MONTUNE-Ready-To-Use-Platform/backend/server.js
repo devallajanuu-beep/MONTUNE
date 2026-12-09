@@ -252,6 +252,8 @@ function sanitizeUser(u) {
     avatarUrl: u.avatarUrl || "",
     likedMediaIds: Array.isArray(u.likedMediaIds) ? u.likedMediaIds : [],
     watchHistory: Array.isArray(u.watchHistory) ? u.watchHistory : [],
+    points: Number(u.points || 0),
+    claimedPoints: Number(u.claimedPoints || 0),
     settings: u.settings || { autoplay: true, spatialSonic: true, privateLikes: false },
     role: u.role || "creator",
     isVip: Boolean(u.isVip),
@@ -530,6 +532,8 @@ app.post("/api/frontend/users/google-oauth", async (req, res) => {
         avatarUrl: googleProfile.picture || "",
         likedMediaIds: [],
         watchHistory: [],
+        points: 0,
+        claimedPoints: 0,
         settings: { autoplay: true, spatialSonic: true, privateLikes: false },
         role: "creator",
         isVip: false,
@@ -627,6 +631,8 @@ app.post("/api/frontend/users/register", (req, res) => {
     avatarUrl: "",
     likedMediaIds: [],
     watchHistory: [],
+    points: 0,
+    claimedPoints: 0,
     settings: { autoplay: true, spatialSonic: true, privateLikes: false },
     role: "creator",
     isVip: false,
@@ -799,6 +805,94 @@ app.delete("/api/frontend/history", requireUserAuth, (req, res) => {
   user.watchHistory = [];
   saveDb(db);
   return res.json({ success: true, watchHistory: [] });
+});
+
+// ============================================================================
+// POINTS SYSTEM (WATCH AD = 40 PTS, TASK = 50 PTS, VIP EXCHANGE = 250 PTS)
+// ============================================================================
+app.post("/api/frontend/points/watch-ad", requireUserAuth, (req, res) => {
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.authUser.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
+
+  const adTitle = String(req.body.adTitle || "Sponsored Ad").trim();
+  user.points = Number(user.points || 0) + 40;
+  user.claimedPoints = Number(user.claimedPoints || 0);
+
+  addAudit(db, user.email, "POINTS_AD_EARNED", `Earned 40 points for watching "${adTitle}"`);
+  saveDb(db);
+
+  return res.json({
+    success: true,
+    earned: 40,
+    points: user.points,
+    claimedPoints: user.claimedPoints,
+    isVip: Boolean(user.isVip),
+    user: sanitizeUser(user)
+  });
+});
+
+app.post("/api/frontend/points/complete-task", requireUserAuth, (req, res) => {
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.authUser.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
+
+  const taskName = String(req.body.taskName || "Creator Task").trim();
+  user.points = Number(user.points || 0) + 50;
+  user.claimedPoints = Number(user.claimedPoints || 0);
+
+  addAudit(db, user.email, "POINTS_TASK_EARNED", `Earned 50 points for completing "${taskName}"`);
+  saveDb(db);
+
+  return res.json({
+    success: true,
+    earned: 50,
+    points: user.points,
+    claimedPoints: user.claimedPoints,
+    isVip: Boolean(user.isVip),
+    user: sanitizeUser(user)
+  });
+});
+
+app.post("/api/frontend/points/redeem-vip", requireUserAuth, (req, res) => {
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.authUser.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
+
+  const currentPoints = Number(user.points || 0);
+  if (currentPoints < 250) {
+    return res.status(400).json({
+      error: `You need 250 points to claim VIP membership. Current balance: ${currentPoints} points.`
+    });
+  }
+
+  user.points = currentPoints - 250;
+  user.claimedPoints = Number(user.claimedPoints || 0) + 250;
+  user.isVip = true;
+  if (!user.vipTier) {
+    user.vipTier = "VIP CREATOR";
+  }
+  if (!user.vipSince) {
+    user.vipSince = new Date().toISOString();
+  }
+
+  addAudit(
+    db,
+    user.email,
+    "VIP_REDEEMED_WITH_POINTS",
+    `Exchanged 250 points for VIP membership (Total claimed: ${user.claimedPoints})`
+  );
+  saveDb(db);
+
+  return res.json({
+    success: true,
+    redeemedPoints: 250,
+    points: user.points,
+    claimedPoints: user.claimedPoints,
+    isVip: Boolean(user.isVip),
+    vipTier: user.vipTier,
+    user: sanitizeUser(user)
+  });
 });
 
 // ============================================================================
