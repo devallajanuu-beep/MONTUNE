@@ -10,8 +10,12 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 const ROOT_DIR = __dirname;
-const DATA_DIR = path.join(ROOT_DIR, "data");
-const UPLOAD_DIR = path.join(ROOT_DIR, "uploads");
+const DEFAULT_PERSISTENT_DIR = fs.existsSync("/var/data") ? "/var/data" : ROOT_DIR;
+const PERSISTENT_BASE_DIR =
+  String(process.env.PERSISTENT_DATA_DIR || "").trim() || DEFAULT_PERSISTENT_DIR;
+
+const DATA_DIR = path.join(PERSISTENT_BASE_DIR, "data");
+const UPLOAD_DIR = path.join(PERSISTENT_BASE_DIR, "uploads");
 const DB_FILE = path.join(DATA_DIR, "montune-db.json");
 
 const FRONTEND_DIR = fs.existsSync(path.join(ROOT_DIR, "frontend"))
@@ -71,7 +75,7 @@ function createInitialDb() {
         id: "aud_init_1",
         actor: "SYSTEM",
         action: "WORKSPACE_READY",
-        details: `MONTUNE ready. Permanent Gmail OTP target: ${ADMIN_GMAIL_EMAIL}`,
+        details: `MONTUNE ready. Permanent Gmail OTP target: ${ADMIN_GMAIL_EMAIL} | Data dir: ${DATA_DIR}`,
         createdAt: new Date().toISOString()
       }
     ]
@@ -262,6 +266,8 @@ function sanitizeUser(u) {
     strikes: Number(u.strikes || 0),
     suspended: Boolean(u.suspended),
     suspendedReason: u.suspendedReason || "",
+    archived: Boolean(u.archived),
+    archivedAt: u.archivedAt || null,
     followers: Number(u.followers || 0),
     createdAt: u.createdAt
   };
@@ -337,6 +343,7 @@ app.get("/api/health", (req, res) => {
     ok: true,
     service: "MONTUNE Backend Server",
     publicUrl: baseUrl,
+    dataDir: DATA_DIR,
     adminOtpEmail: ADMIN_GMAIL_EMAIL,
     gmailSmtpConfigured: Boolean(GMAIL_SMTP_USER && GMAIL_APP_PASSWORD),
     googleClientConfigured: Boolean(GOOGLE_CLIENT_ID),
@@ -542,11 +549,17 @@ app.post("/api/frontend/users/google-oauth", async (req, res) => {
         strikes: 0,
         suspended: false,
         suspendedReason: "",
+        archived: false,
+        archivedAt: null,
         followers: 0,
         createdAt: new Date().toISOString()
       };
       db.users.unshift(user);
       addAudit(db, user.email, "USER_GOOGLE_SIGNUP", `Signed up via Google as "${user.channelName}"`);
+    } else if (user.archived) {
+      return res.status(403).json({
+        error: `Account for "${user.channelName}" is archived and locked from sign-in.`
+      });
     } else if (user.suspended) {
       return res.status(403).json({
         error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
@@ -583,6 +596,12 @@ app.post("/api/frontend/users/login", (req, res) => {
 
   if (!user || !verifyPassword(password, user.passwordHash)) {
     return res.status(401).json({ error: "Invalid email or password." });
+  }
+
+  if (user.archived) {
+    return res.status(403).json({
+      error: `Account for "${user.channelName}" is archived and locked from sign-in.`
+    });
   }
 
   if (user.suspended) {
@@ -641,6 +660,8 @@ app.post("/api/frontend/users/register", (req, res) => {
     strikes: 0,
     suspended: false,
     suspendedReason: "",
+    archived: false,
+    archivedAt: null,
     followers: 0,
     createdAt: new Date().toISOString()
   };
@@ -901,19 +922,21 @@ app.post("/api/frontend/points/redeem-vip", requireUserAuth, (req, res) => {
 app.get("/api/frontend/feed", requireUserAuth, (_req, res) => {
   const db = loadDb();
   const visibleMedia = db.media.filter((m) => !m.hiddenByAdmin);
-  const creators = db.users.map((u) => ({
-    id: u.id,
-    name: u.name,
-    channelName: u.channelName,
-    email: u.email,
-    avatarUrl: u.avatarUrl || "",
-    isVip: Boolean(u.isVip),
-    vipTier: u.vipTier || "",
-    strikes: Number(u.strikes || 0),
-    suspended: Boolean(u.suspended),
-    suspendedReason: u.suspendedReason || "",
-    followers: Number(u.followers || 0)
-  }));
+  const creators = db.users
+    .filter((u) => !u.archived)
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      channelName: u.channelName,
+      email: u.email,
+      avatarUrl: u.avatarUrl || "",
+      isVip: Boolean(u.isVip),
+      vipTier: u.vipTier || "",
+      strikes: Number(u.strikes || 0),
+      suspended: Boolean(u.suspended),
+      suspendedReason: u.suspendedReason || "",
+      followers: Number(u.followers || 0)
+    }));
   res.json({ media: visibleMedia, creators });
 });
 
@@ -922,7 +945,7 @@ app.post("/api/frontend/media", requireUserAuth, upload.single("mediaFile"), (re
   const user = db.users.find((u) => u.id === req.authUser.id);
   if (!user) return res.status(404).json({ error: "User not found." });
 
-  if (user.suspended) {
+  if (user.suspended || user.archived) {
     return res.status(403).json({
       error: `Channel "${user.channelName}" is suspended (${user.suspendedReason || "Admin Strike"}).`
     });
@@ -1008,7 +1031,7 @@ app.post("/api/frontend/media/:id/like", requireUserAuth, (req, res) => {
 app.get("/api/vip/members", requireUserAuth, (_req, res) => {
   const db = loadDb();
   const vipMembers = db.users
-    .filter((u) => u.isVip)
+    .filter((u) => u.isVip && !u.archived)
     .map((u) => ({
       id: u.id,
       name: u.name,
@@ -1046,7 +1069,7 @@ app.post("/api/frontend/live/start", requireUserAuth, (req, res) => {
   const user = db.users.find((u) => u.id === req.authUser.id);
   if (!user) return res.status(404).json({ error: "User not found." });
 
-  if (user.suspended) {
+  if (user.suspended || user.archived) {
     return res.status(403).json({
       error: `Channel "${user.channelName}" is suspended and cannot go live.`
     });
@@ -1282,12 +1305,13 @@ app.get("/api/admin/overview", requireAdminAuth, (_req, res) => {
   const db = loadDb();
   const totalViews = db.media.reduce((sum, m) => sum + Number(m.views || 0), 0);
   const totalLikes = db.media.reduce((sum, m) => sum + Number(m.likes || 0), 0);
-  const vipCount = db.users.filter((u) => u.isVip).length;
+  const vipCount = db.users.filter((u) => u.isVip && !u.archived).length;
   const suspendedCount = db.users.filter((u) => u.suspended).length;
   const activeLiveCount = db.liveStreams.filter((s) => s.status === "live").length;
 
   res.json({
     adminEmail: ADMIN_GMAIL_EMAIL,
+    dataDir: DATA_DIR,
     stats: {
       totalUsers: db.users.length,
       totalMedia: db.media.length,
@@ -1372,20 +1396,30 @@ app.post("/api/admin/users/:id/vip", requireAdminAuth, (req, res) => {
   res.json({ success: true, user: sanitizeUser(user) });
 });
 
+// Archive & lock user record instead of permanently deleting user data
 app.delete("/api/admin/users/:id", requireAdminAuth, (req, res) => {
   const db = loadDb();
-  const idx = db.users.findIndex((u) => u.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ error: "User not found." });
+  const user = db.users.find((u) => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
 
-  const [removed] = db.users.splice(idx, 1);
+  user.archived = true;
+  user.archivedAt = new Date().toISOString();
+  user.suspended = true;
+  user.suspendedReason = user.suspendedReason || "Archived & protected from deletion by Admin";
+
   addAudit(
     db,
     ADMIN_GMAIL_EMAIL,
-    "ADMIN_USER_REMOVED",
-    `Removed user "${removed.channelName}" (${removed.email})`
+    "ADMIN_USER_ARCHIVED",
+    `Archived and preserved user record for "${user.channelName}" (${user.email})`
   );
   saveDb(db);
-  res.json({ success: true });
+  res.json({
+    success: true,
+    archived: true,
+    message: "User record is protected and archived rather than permanently deleted.",
+    user: sanitizeUser(user)
+  });
 });
 
 app.post("/api/admin/media/:id/visibility", requireAdminAuth, (req, res) => {
@@ -1490,5 +1524,6 @@ app.use((err, _req, res, _next) => {
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`MONTUNE Backend Server listening on port ${PORT}`);
+  console.log(`Data Directory: ${DATA_DIR}`);
   console.log(`Permanent Gmail OTP Admin Target: ${ADMIN_GMAIL_EMAIL}`);
 });
