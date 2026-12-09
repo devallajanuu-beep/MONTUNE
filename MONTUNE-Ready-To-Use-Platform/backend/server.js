@@ -251,6 +251,7 @@ function sanitizeUser(u) {
     bio: u.bio || "",
     avatarUrl: u.avatarUrl || "",
     likedMediaIds: Array.isArray(u.likedMediaIds) ? u.likedMediaIds : [],
+    watchHistory: Array.isArray(u.watchHistory) ? u.watchHistory : [],
     settings: u.settings || { autoplay: true, spatialSonic: true, privateLikes: false },
     role: u.role || "creator",
     isVip: Boolean(u.isVip),
@@ -528,6 +529,7 @@ app.post("/api/frontend/users/google-oauth", async (req, res) => {
         bio: "Creator on MONTUNE",
         avatarUrl: googleProfile.picture || "",
         likedMediaIds: [],
+        watchHistory: [],
         settings: { autoplay: true, spatialSonic: true, privateLikes: false },
         role: "creator",
         isVip: false,
@@ -624,6 +626,7 @@ app.post("/api/frontend/users/register", (req, res) => {
     bio: "Creator on MONTUNE",
     avatarUrl: "",
     likedMediaIds: [],
+    watchHistory: [],
     settings: { autoplay: true, spatialSonic: true, privateLikes: false },
     role: "creator",
     isVip: false,
@@ -714,6 +717,88 @@ app.post("/api/frontend/users/profile", requireUserAuth, upload.single("avatarFi
   saveDb(db);
 
   return res.json({ success: true, user: sanitizeUser(user) });
+});
+
+// ============================================================================
+// WATCH HISTORY ENDPOINTS
+// ============================================================================
+app.post("/api/frontend/history", requireUserAuth, (req, res) => {
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.authUser.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
+
+  const mediaId = String(req.body.mediaId || "").trim();
+  const kind = String(req.body.kind || "media").trim();
+  const title = String(req.body.title || "").trim();
+  const channelName = String(req.body.channelName || "").trim();
+  const mediaUrl = String(req.body.mediaUrl || "").trim();
+  const progressSeconds = Number(req.body.progressSeconds || 0);
+
+  if (!mediaId && !title) {
+    return res.status(400).json({ error: "mediaId or title is required." });
+  }
+
+  let resolvedTitle = title;
+  let resolvedChannel = channelName;
+  let resolvedUrl = mediaUrl;
+  let resolvedType = kind;
+
+  if (mediaId) {
+    const mediaItem = db.media.find((m) => m.id === mediaId);
+    if (mediaItem) {
+      mediaItem.views = Number(mediaItem.views || 0) + 1;
+      resolvedTitle = resolvedTitle || mediaItem.title;
+      resolvedChannel = resolvedChannel || mediaItem.channelName || mediaItem.uploaderName || "Creator";
+      resolvedUrl = resolvedUrl || mediaItem.mediaUrl || "";
+      resolvedType = mediaItem.type || kind;
+    }
+  }
+
+  user.watchHistory = Array.isArray(user.watchHistory) ? user.watchHistory : [];
+  user.watchHistory = user.watchHistory.filter(
+    (entry) => !(entry.mediaId && mediaId && entry.mediaId === mediaId)
+  );
+
+  user.watchHistory.unshift({
+    id: "hist_" + crypto.randomBytes(4).toString("hex"),
+    mediaId,
+    kind: resolvedType,
+    title: resolvedTitle || "Untitled Release",
+    channelName: resolvedChannel || "Creator",
+    mediaUrl: resolvedUrl,
+    progressSeconds: Number.isFinite(progressSeconds) ? Math.max(0, Math.floor(progressSeconds)) : 0,
+    watchedAt: new Date().toISOString()
+  });
+
+  if (user.watchHistory.length > 100) {
+    user.watchHistory = user.watchHistory.slice(0, 100);
+  }
+
+  saveDb(db);
+  return res.json({
+    success: true,
+    watchHistory: user.watchHistory
+  });
+});
+
+app.get("/api/frontend/history", requireUserAuth, (req, res) => {
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.authUser.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
+
+  return res.json({
+    watchHistory: Array.isArray(user.watchHistory) ? user.watchHistory : []
+  });
+});
+
+app.delete("/api/frontend/history", requireUserAuth, (req, res) => {
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.authUser.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
+
+  user.watchHistory = [];
+  saveDb(db);
+  return res.json({ success: true, watchHistory: [] });
 });
 
 // ============================================================================
