@@ -1,37 +1,29 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<!doctype html>
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONTUNE — Cinema, Pulse Shorts, Spatial Audio &amp; VIP Creators</title>
+  <title>MONTUNE — Cinema, Pulse Shorts, Spatial Audio & VIP Creators</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-  <div class="montune-ambient-bg"></div>
-
-  <header class="topbar">
-    <div class="brand-cluster" onclick="navigateView('discover')">
-      <div class="brand-emblem">M</div>
-      <div class="brand-titles">
-        <span class="brand-wordmark">MONTUNE</span>
-        <span class="brand-sub">Creator Network</span>
-      </div>
+  <header class="top-header">
+    <div class="brand-mark">
+      <span class="brand-orb"></span>
+      <span>MONTUNE</span>
     </div>
-
-    <div class="omni-search">
-      <span class="search-icon">⌕</span>
-      <input id="omniSearchInput" type="search" placeholder="Search films, Pulse Shorts, Sonic tracks, channels..." />
+    <div class="search-wrap">
+      <input id="omniSearchInput" type="search" placeholder="Search cinema videos, pulse shorts, sonic audio & creators..." />
     </div>
-
-    <div class="top-actions">
-      <button type="button" id="themeToggleBtn" class="btn-glass" title="Switch Dark / Bright Theme">☀ Bright</button>
+    <div class="header-actions">
+      <button type="button" id="themeToggleBtn" class="btn-glass" title="Toggle Dark / Bright Mode">☀ Bright</button>
+      <button type="button" id="topEditVideoBtn" class="btn-glass">✂ Edit Video</button>
       <button type="button" id="topGoLiveBtn" class="btn-live-pill">● Go Live</button>
-      <button type="button" id="topEditVideoBtn" class="btn-glass">🎬 Edit Video</button>
       <button type="button" id="topPublishBtn" class="btn-gold-pill">+ Create / Upload</button>
-      <button type="button" id="accountTriggerBtn" class="account-chip">
-        <img id="headerAvatarImg" class="header-avatar-img hidden" alt="Profile" />
-        <span id="headerAvatarInitial" class="avatar-badge">M</span>
+      <button type="button" id="accountTriggerBtn" class="account-pill">
+        <span id="headerAvatarInitial" class="avatar-circle">M</span>
+        <img id="headerAvatarImg" class="avatar-circle hidden" alt="Profile" />
         <span id="headerAccountLabel">Login</span>
       </button>
     </div>
@@ -39,548 +31,645 @@
 
   <div class="app-shell">
     <aside class="nav-rail">
-      <button type="button" class="rail-btn active" data-view="discover"><span class="rail-ico">◈</span><span>Discover</span></button>
-      <button type="button" class="rail-btn" data-view="pulse"><span class="rail-ico">⚡</span><span>Pulse</span></button>
-      <button type="button" class="rail-btn" data-view="live"><span class="rail-ico">📡</span><span>Live</span></button>
-      <button type="button" class="rail-btn" data-view="sonic"><span class="rail-ico">♫</span><span>Sonic</span></button>
-      <button type="button" class="rail-btn" data-view="circle"><span class="rail-ico">◎</span><span>Circle</span></button>
-      <button type="button" class="rail-btn" data-view="vip"><span class="rail-ico">★</span><span>VIP Lounge</span></button>
-      <button type="button" class="rail-btn" data-view="studio"><span class="rail-ico">▣</span><span>My Page</span></button>
-      <button type="button" class="rail-btn" data-view="history"><span class="rail-ico">🕒</span><span>Watch History</span></button>
-      <button type="button" class="rail-btn" data-view="points"><span class="rail-ico">✦</span><span>Points &amp; VIP</span></button>
-      <div class="rail-spacer"></div>
-      <button type="button" class="rail-btn" id="railPublishBtn"><span class="rail-ico">＋</span><span>Upload</span></button>
+      <button type="button" class="rail-btn active" data-view="discover"><span>✦</span><span>Discover</span></button>
+      <button type="button" class="rail-btn" data-view="pulse"><span>⚡</span><span>Pulse</span></button>
+      <button type="button" class="rail-btn" data-view="live"><span>📡</span><span>Live</span></button>
+      <button type="button" class="rail-btn" data-view="sonic"><span>♫</span><span>Sonic</span></button>
+      <button type="button" class="rail-btn" data-view="circle"><span>◉</span><span>Circle</span></button>
+      <button type="button" class="rail-btn" data-view="vip"><span>★</span><span>VIP</span></button>
+      <button type="button" class="rail-btn" data-view="points"><span>🪙</span><span>Points</span></button>
+      <button type="button" class="rail-btn" data-view="studio"><span>🎛</span><span>Studio</span></button>
+      <button type="button" class="rail-btn" id="railPublishBtn"><span>＋</span><span>Upload</span></button>
     </aside>
 
     <main class="main-stage">
       <div id="globalNotice" class="notice-banner hidden"></div>
 
+      <!-- Discover -->
       <section id="view-discover" class="stage-view active">
-        <div class="hero-stage">
-          <div class="hero-copy">
-            <span class="eyebrow">INDIVIDUAL CREATOR WORKSPACE</span>
-            <h1>Your MONTUNE Page, Cinema, Pulse &amp; Sonic</h1>
-            <p>Sign in with Google or email/password, customize your profile photo and settings, and publish long-form videos (up to 2 hours), Pulse Shorts (&lt; 90s), or Sonic tracks.</p>
-            <div class="hero-cta-row">
-              <button type="button" class="btn-gold-pill" id="heroUploadBtn">Upload Video / Short / Audio</button>
-              <button type="button" class="btn-glass" id="heroEditVideoBtn">🎬 Edit &amp; Upload Video</button>
-              <button type="button" class="btn-live-pill" id="heroGoLiveBtn">● Go Live Now</button>
-              <button type="button" class="btn-glass" id="heroPulseBtn">Watch Pulse Shorts</button>
-              <button type="button" class="btn-glass" id="heroHistoryBtn">Watch History</button>
-              <button type="button" class="btn-glass" id="heroPointsBtn">Points &amp; VIP</button>
-              <button type="button" class="btn-glass" id="heroSettingsBtn">Profile &amp; Settings</button>
-            </div>
+        <div class="hero-banner">
+          <div>
+            <h1>MONTUNE Creator Studio & Cinema Feed</h1>
+            <p class="muted">Upload full videos up to 2 hours, vertical Pulse Shorts (< 90s), go live, or earn points for VIP.</p>
           </div>
-          <div class="hero-visual">
-            <div class="glass-stat"><span>Max Video Length</span><strong>2 Hours</strong></div>
-            <div class="glass-stat"><span>Pulse Shorts</span><strong>&lt; 90 Sec</strong></div>
-            <div class="glass-stat"><span>Account Mode</span><strong>Individual</strong></div>
+          <div class="hero-actions">
+            <button type="button" id="heroGoLiveBtn" class="btn-live-pill">● Go Live Now</button>
+            <button type="button" id="heroEditVideoBtn" class="btn-glass">✂ Edit Video</button>
+            <button type="button" id="heroUploadBtn" class="btn-gold-pill">+ Upload Video / Audio</button>
+            <button type="button" id="heroPulseBtn" class="btn-glass">⚡ Open Pulse Shorts</button>
+            <button type="button" id="heroPointsBtn" class="btn-glass">🪙 Points & VIP</button>
+            <button type="button" id="heroSettingsBtn" class="btn-glass">⚙ Account Settings</button>
           </div>
         </div>
 
-        <div class="filter-strip">
+        <div class="filter-bar">
           <button type="button" class="f-pill active" data-filter="all">All Releases</button>
-          <button type="button" class="f-pill" data-filter="video">Videos</button>
-          <button type="button" class="f-pill" data-filter="short">Pulse Shorts</button>
-          <button type="button" class="f-pill" data-filter="music">Sonic Music</button>
-          <button type="button" class="f-pill" data-filter="liked">Liked</button>
-          <button type="button" class="f-pill" data-filter="history">Watch History</button>
-          <button type="button" id="clearHistoryBtn" class="btn-glass hidden">Clear History</button>
+          <button type="button" class="f-pill" data-filter="video">Cinema Videos</button>
+          <button type="button" class="f-pill" data-filter="short">Pulse Shorts (< 90s)</button>
+          <button type="button" class="f-pill" data-filter="music">Sonic Audio</button>
+          <button type="button" class="f-pill" data-filter="liked">♥ Liked</button>
         </div>
 
         <div id="discoverGrid" class="media-grid"></div>
       </section>
 
+      <!-- Pulse -->
       <section id="view-pulse" class="stage-view">
-        <div class="view-head">
-          <h2>Pulse Shorts (&lt; 90 Seconds)</h2>
-          <div class="pulse-nav">
-            <button type="button" class="btn-glass" id="pulsePrevBtn">↑ Previous</button>
-            <button type="button" class="btn-glass" id="pulseNextBtn">↓ Next</button>
-          </div>
-        </div>
         <div id="pulseViewport" class="pulse-viewport"></div>
+        <div class="pulse-controls">
+          <button type="button" id="pulsePrevBtn" class="btn-glass">↑ Previous Short</button>
+          <button type="button" id="pulseNextBtn" class="btn-gold-pill">↓ Next Short</button>
+        </div>
       </section>
 
+      <!-- Live -->
       <section id="view-live" class="stage-view">
-        <div class="view-head">
-          <h2>MONTUNE Live Broadcasts</h2>
-          <button type="button" class="btn-live-pill" id="liveViewStartBtn">● Start Live Stream</button>
+        <div class="hero-banner">
+          <div>
+            <h1>MONTUNE Live Broadcasts</h1>
+            <p class="muted">Stream live with camera, microphone, or screen share and chat with viewers in real time.</p>
+          </div>
+          <button type="button" id="liveViewStartBtn" class="btn-live-pill">● Start Live Stream</button>
         </div>
 
-        <div id="liveStudioActiveBox" class="live-studio-box hidden">
-          <div class="live-stage-grid">
-            <div class="live-video-panel">
-              <div class="live-video-header">
-                <div>
-                  <span class="live-badge-pill">● LIVE</span>
-                  <strong id="liveActiveTitle" style="margin-left:8px;">Live Stream</strong>
-                  <div id="liveActiveHost" class="muted" style="font-size:12px;margin-top:4px;"></div>
-                </div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <span id="liveTimerBadge" class="live-timer-pill">00:00</span>
-                  <span id="liveViewerCount" class="pill-badge">1 watching</span>
-                  <button type="button" id="liveShareLinkBtn" class="btn-glass">🔗 Copy Link</button>
-                  <button type="button" id="liveMuteBtn" class="btn-glass">🎙 Mute</button>
-                  <button type="button" id="liveCamToggleBtn" class="btn-glass">📷 Camera Off</button>
-                  <button type="button" id="liveScreenShareBtn" class="btn-glass">🖥 Share Screen</button>
-                  <button type="button" id="liveReactBtn" class="btn-glass">♥ <span id="liveLikeCount">0</span></button>
-                  <button type="button" id="liveEndBtn" class="btn-crimson">End Stream</button>
-                </div>
-              </div>
-              <div class="live-camera-box">
-                <video id="liveCameraVideo" autoplay muted playsinline></video>
-              </div>
+        <div id="liveStudioActiveBox" class="live-stage-box hidden">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div>
+              <strong id="liveActiveTitle" style="font-size:18px;">Live Stream</strong>
+              <span id="liveActiveHost" class="muted" style="margin-left:8px;"></span>
             </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span id="liveTimerBadge" class="f-pill active">00:00</span>
+              <span id="liveViewerCount" class="muted">1 watching</span>
+              <button type="button" id="liveShareLinkBtn" class="btn-glass">🔗 Copy Live Link</button>
+              <button type="button" id="liveMuteBtn" class="btn-glass">🎙 Mute</button>
+              <button type="button" id="liveCamToggleBtn" class="btn-glass">📷 Camera Off</button>
+              <button type="button" id="liveScreenShareBtn" class="btn-glass">🖥 Share Screen</button>
+              <button type="button" id="liveReactBtn" class="btn-glass">♥ <span id="liveLikeCount">0</span></button>
+              <button type="button" id="liveEndBtn" class="btn-crimson">End Stream</button>
+            </div>
+          </div>
 
+          <div class="live-stage-grid">
+            <div class="live-video-wrap">
+              <video id="liveCameraVideo" autoplay playsinline muted></video>
+            </div>
             <div class="live-chat-panel">
-              <div class="live-chat-title">Live Stream Chat</div>
+              <div style="font-weight:700;font-size:13px;margin-bottom:8px;">Live Stream Chat</div>
               <div id="liveChatFeed" class="live-chat-feed"></div>
               <form id="liveChatForm" class="live-chat-form">
-                <input id="liveChatInput" type="text" placeholder="Send a message to the stream..." required />
+                <input id="liveChatInput" type="text" placeholder="Say something in live chat..." />
                 <button type="submit" class="btn-gold-pill">Send</button>
               </form>
             </div>
           </div>
         </div>
 
-        <div id="liveStreamsGrid" class="media-grid" style="margin-top:18px;"></div>
+        <div id="liveStreamsGrid" class="media-grid"></div>
       </section>
 
+      <!-- Sonic -->
       <section id="view-sonic" class="stage-view">
-        <div class="view-head">
-          <h2>Sonic Audio &amp; Music</h2>
-          <div style="display:flex;gap:8px;">
-            <button type="button" id="sonicAllBtn" class="btn-gold-pill">All Sonic Tracks</button>
-            <button type="button" id="sonicLikedBtn" class="btn-glass">Liked Tracks</button>
-          </div>
+        <div class="filter-bar">
+          <button type="button" id="sonicAllBtn" class="btn-gold-pill">All Sonic Tracks</button>
+          <button type="button" id="sonicLikedBtn" class="btn-glass">♥ Liked Sonic Tracks</button>
         </div>
         <div id="sonicGrid" class="media-grid"></div>
       </section>
 
+      <!-- Circle -->
       <section id="view-circle" class="stage-view">
-        <div class="view-head">
-          <h2>Your Following Circle</h2>
-          <span id="circleCountPill" class="pill-badge">0 Following</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+          <h2 style="margin:0;">Your Following Circle</h2>
+          <span id="circleCountPill" class="f-pill active">0 Following</span>
         </div>
         <div id="circleGrid" class="media-grid"></div>
       </section>
 
+      <!-- VIP -->
       <section id="view-vip" class="stage-view">
-        <div class="view-head">
-          <h2>VIP Subscription Members</h2>
-          <a href="/vip" target="_blank" rel="noopener noreferrer" class="btn-gold-pill">Open Full VIP Lounge ↗</a>
-        </div>
-        <div id="vipDirectoryGrid" class="vip-grid"></div>
+        <h2 style="margin:0 0 14px;">VIP Subscription Creators</h2>
+        <div id="vipDirectoryGrid" class="media-grid"></div>
       </section>
 
+      <!-- Points & VIP Exchange -->
+      <section id="view-points" class="stage-view">
+        <div class="hero-banner">
+          <div>
+            <h1>MONTUNE Points & VIP Exchange</h1>
+            <p class="muted">Earn <strong>+40 points</strong> by watching an ad or <strong>+50 points</strong> by completing a task, then exchange <strong>250 points</strong> for VIP status.</p>
+          </div>
+          <span id="vipBadgeStatus" class="f-pill active">Standard Account</span>
+        </div>
+
+        <div class="points-grid">
+          <div class="points-card">
+            <div class="muted">Available Points Balance</div>
+            <div id="userPointsBalance" class="points-stat-big">0</div>
+            <div class="muted">Total Claimed for VIP: <strong id="userClaimedPoints">0</strong> pts</div>
+          </div>
+
+          <div class="points-card">
+            <h3 style="margin:0 0 6px;">Watch Reward Ad (+40 Pts)</h3>
+            <p class="muted">Earn 40 points per completed reward ad view.</p>
+            <button type="button" id="watchAdEarnBtn" class="btn-gold-pill">▶ Watch Ad (+40 Pts)</button>
+          </div>
+
+          <div class="points-card">
+            <h3 style="margin:0 0 6px;">Complete Creator Task (+50 Pts)</h3>
+            <p class="muted">Earn 50 points for daily creator check-in & activity.</p>
+            <button type="button" id="completeTaskEarnBtn" class="btn-glass">✓ Complete Task (+50 Pts)</button>
+          </div>
+
+          <div class="points-card">
+            <h3 style="margin:0 0 6px;">Redeem VIP Membership (250 Pts)</h3>
+            <p class="muted">Exchange 250 points to activate VIP creator status.</p>
+            <button type="button" id="exchangeVipBtn" class="btn-gold-pill" disabled>★ Exchange 250 Pts for VIP</button>
+          </div>
+        </div>
+
+        <p id="pointsActionStatus" class="muted" style="margin-top:14px;"></p>
+      </section>
+
+      <!-- Studio -->
       <section id="view-studio" class="stage-view">
         <div id="studioDashboard" class="studio-card"></div>
-      </section>
-
-      <section id="view-points" class="stage-view">
-        <div class="view-head">
-          <h2>Points Rewards &amp; VIP Exchange</h2>
-          <span id="vipBadgeStatus" class="pill-badge">Standard Account</span>
-        </div>
-
-        <div class="hero-stage">
-          <div class="hero-copy">
-            <span class="eyebrow">EARN &amp; EXCHANGE</span>
-            <h1>Watch Ads (+40) &amp; Complete Tasks (+50)</h1>
-            <p>Earn points by watching ads (+40) or completing tasks (+50), and exchange <strong>250 points</strong> to claim <strong>1 VIP Membership</strong>.</p>
-            <div class="hero-cta-row">
-              <button type="button" class="btn-gold-pill" id="watchAdEarnBtn">▶ Watch Ad (+40 Pts)</button>
-              <button type="button" class="btn-glass" id="completeTaskEarnBtn">✓ Complete Task (+50 Pts)</button>
-              <button type="button" class="btn-live-pill" id="exchangeVipBtn">★ Exchange 250 Pts for VIP</button>
-            </div>
-            <div id="pointsActionStatus" class="muted" style="margin-top:10px;font-size:13px;"></div>
-          </div>
-          <div class="hero-visual">
-            <div class="glass-stat"><span>Available Points</span><strong id="userPointsBalance">0</strong></div>
-            <div class="glass-stat"><span>Claimed VIP Points</span><strong id="userClaimedPoints">0</strong></div>
-            <div class="glass-stat"><span>VIP Cost</span><strong>250 Pts</strong></div>
-          </div>
-        </div>
       </section>
     </main>
   </div>
 
-  <!-- GOOGLE + MANUAL LOGIN / SIGN-UP GATE OVERLAY -->
-  <div id="credentialGateOverlay" class="gate-overlay">
-    <div class="gate-card google-only-card">
-      <div class="brand-emblem google-gate-emblem">M</div>
-      <div class="google-auth-heading">Login or Sign Up</div>
-      <p class="muted google-gate-sub">Continue with Google or sign in / create an account manually.</p>
+  <!-- Mandatory Sign-In Gate Overlay -->
+  <div id="credentialGateOverlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Sign In to MONTUNE</h2>
+      </div>
+      <p class="muted">Sign in with your Google account or your MONTUNE email and password to access the studio.</p>
 
       <button type="button" id="keepUsingGoogleBtn" class="keep-google-btn">
-        <span>Keep Using Google</span>
-        <span class="google-g-badge" aria-hidden="true">G</span>
+        <span>G</span>
+        <span>Keep using with Google</span>
       </button>
-      <div id="googleAuthStatus" class="form-error"></div>
+      <div id="googleAuthStatus" class="muted"></div>
 
-      <div class="auth-divider"><span>OR</span></div>
-
-      <div class="auth-mode-tabs">
-        <button type="button" id="gateTabLogin" class="auth-tab-btn active">Manual Login</button>
-        <button type="button" id="gateTabSignup" class="auth-tab-btn">Manual Sign Up</button>
+      <div class="auth-tabs">
+        <button type="button" id="gateTabLogin" class="auth-tab active">Login</button>
+        <button type="button" id="gateTabSignup" class="auth-tab">Sign Up</button>
       </div>
 
-      <form id="gateManualLoginForm" class="modal-form auth-panel">
-        <label>Email
-          <input id="gateLoginEmail" type="email" placeholder="you@example.com" required />
-        </label>
-        <label>Password
-          <input id="gateLoginPassword" type="password" placeholder="Enter password" required />
-        </label>
-        <div id="gateLoginError" class="form-error"></div>
-        <button type="submit" class="btn-gold-pill full-w">Login with Email</button>
+      <form id="gateManualLoginForm" class="form-stack">
+        <input id="gateLoginEmail" type="email" placeholder="Email address" required />
+        <input id="gateLoginPassword" type="password" placeholder="Password" required />
+        <button type="submit" class="btn-gold-pill">Login</button>
+        <div id="gateLoginError" style="color:#f87171;font-size:12px;"></div>
       </form>
 
-      <form id="gateManualSignupForm" class="modal-form auth-panel hidden">
-        <label>Your Name
-          <input id="gateSignupName" type="text" placeholder="Your name" required />
-        </label>
-        <label>Channel / Page Name
-          <input id="gateSignupChannel" type="text" placeholder="Your channel name" required />
-        </label>
-        <label>Email
-          <input id="gateSignupEmail" type="email" placeholder="you@example.com" required />
-        </label>
-        <label>Password (min 6 chars)
-          <input id="gateSignupPassword" type="password" minlength="6" placeholder="Create password" required />
-        </label>
-        <div id="gateSignupError" class="form-error"></div>
-        <button type="submit" class="btn-gold-pill full-w">Create Account</button>
+      <form id="gateManualSignupForm" class="form-stack hidden">
+        <input id="gateSignupName" type="text" placeholder="Full Name" required />
+        <input id="gateSignupChannel" type="text" placeholder="Channel Name" required />
+        <input id="gateSignupEmail" type="email" placeholder="Email address" required />
+        <input id="gateSignupPassword" type="password" placeholder="Create Password (min 6 chars)" required />
+        <button type="submit" class="btn-gold-pill">Create Account</button>
+        <div id="gateSignupError" style="color:#f87171;font-size:12px;"></div>
       </form>
     </div>
   </div>
 
-  <!-- GO LIVE MODAL -->
-  <div id="goLiveModal" class="modal-overlay hidden">
+  <!-- Account Modal -->
+  <div id="accountModal" class="modal-overlay hidden">
     <div class="modal-card">
-      <div class="modal-head">
-        <h3>Start a Live Broadcast</h3>
-        <button type="button" class="close-x" onclick="closeModal('goLiveModal')">✕</button>
+      <div class="modal-header">
+        <h2>MONTUNE Account</h2>
+        <button type="button" class="modal-close" onclick="closeModal('accountModal')">✕</button>
       </div>
-      <form id="goLiveForm" class="modal-form">
-        <label>Stream Title
-          <input id="liveTitleInput" type="text" placeholder="e.g., Late Night Cinema & Beats" required />
-        </label>
-        <label>Category
-          <select id="liveCategoryInput">
-            <option value="Live Broadcast">Live Broadcast</option>
-            <option value="Cinema Premiere">Cinema Premiere</option>
-            <option value="Sonic DJ Session">Sonic DJ Session</option>
-            <option value="Creator Q&amp;A">Creator Q&amp;A</option>
-          </select>
-        </label>
-        <label class="check-row">
-          <input id="liveEnableCam" type="checkbox" checked />
-          <span>Enable Camera Preview</span>
-        </label>
-        <label class="check-row">
-          <input id="liveEnableScreen" type="checkbox" />
-          <span>Share Screen / Window / Chrome Tab</span>
-        </label>
-        <label class="check-row">
-          <input id="liveEnableMic" type="checkbox" checked />
-          <span>Enable Microphone</span>
-        </label>
-        <div id="goLiveError" class="form-error"></div>
-        <button type="submit" class="btn-live-pill full-w">● Go Live Now</button>
+      <button type="button" id="modalKeepUsingGoogleBtn" class="keep-google-btn">
+        <span>G</span>
+        <span>Keep using with Google</span>
+      </button>
+      <div id="modalGoogleAuthStatus" class="muted"></div>
+      <div class="auth-tabs">
+        <button type="button" id="modalTabLogin" class="auth-tab active">Login</button>
+        <button type="button" id="modalTabSignup" class="auth-tab">Sign Up</button>
+      </div>
+      <form id="modalManualLoginForm" class="form-stack">
+        <input id="modalLoginEmail" type="email" placeholder="Email address" required />
+        <input id="modalLoginPassword" type="password" placeholder="Password" required />
+        <button type="submit" class="btn-gold-pill">Login</button>
+        <div id="modalLoginError" style="color:#f87171;font-size:12px;"></div>
+      </form>
+      <form id="modalManualSignupForm" class="form-stack hidden">
+        <input id="modalSignupName" type="text" placeholder="Full Name" required />
+        <input id="modalSignupChannel" type="text" placeholder="Channel Name" required />
+        <input id="modalSignupEmail" type="email" placeholder="Email address" required />
+        <input id="modalSignupPassword" type="password" placeholder="Create Password" required />
+        <button type="submit" class="btn-gold-pill">Create Account</button>
+        <div id="modalSignupError" style="color:#f87171;font-size:12px;"></div>
       </form>
     </div>
   </div>
 
-  <!-- DAVINCI / PREMIERE-STYLE VIDEO EDITOR & UPLOAD MODAL -->
-  <div id="videoEditorModal" class="modal-overlay hidden">
-    <div class="modal-card theater-card" style="max-width:960px;width:95%;">
-      <div class="modal-head">
-        <h3>MONTUNE Cut &amp; Color Video Editor</h3>
-        <button type="button" class="close-x" onclick="closeMontuneEditor()">✕</button>
-      </div>
-
-      <div class="modal-form" style="gap:12px;">
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-          <label class="btn-glass" style="cursor:pointer;margin:0;">
-            Load Source Video
-            <input id="editorSourceFile" type="file" accept="video/*" class="hidden" />
-          </label>
-          <button type="button" id="editorPlayToggleBtn" class="btn-gold-pill">▶ Preview Edit</button>
-          <button type="button" id="editorSplitBtn" class="btn-glass">✂ Split at Playhead</button>
-          <span id="editorTimeReadout" class="muted" style="font-size:12px;">0.0s / 0.0s</span>
-        </div>
-
-        <div style="background:#070a12;border-radius:10px;padding:10px;display:flex;justify-content:center;">
-          <canvas id="editorPreviewCanvas" width="800" height="450" style="max-width:100%;border-radius:8px;background:#000;"></canvas>
-          <video id="editorSourceVideo" playsinline crossorigin="anonymous" class="hidden"></video>
-        </div>
-
-        <div class="two-col">
-          <label>Trim In (sec)
-            <input id="editorTrimStart" type="number" min="0" step="0.5" value="0" />
-          </label>
-          <label>Trim Out (sec)
-            <input id="editorTrimEnd" type="number" min="0.5" step="0.5" value="30" />
-          </label>
-        </div>
-
-        <div class="two-col">
-          <label>Transition Effect
-            <select id="editorTransitionType">
-              <option value="none">Direct Cut</option>
-              <option value="crossfade">Cross-Dissolve Fade</option>
-              <option value="dip_black">Dip to Black</option>
-              <option value="slide_left">Slide Wipe Left</option>
-              <option value="zoom_punch">Zoom Punch</option>
-            </select>
-          </label>
-          <label>Transition Duration (sec)
-            <input id="editorTransitionDur" type="number" min="0.2" max="4" step="0.2" value="0.8" />
-          </label>
-        </div>
-
-        <div class="two-col">
-          <label>Resolve / Lumetri LUT Look
-            <select id="editorLutPreset">
-              <option value="none">Natural / Rec.709</option>
-              <option value="teal_orange">Teal &amp; Orange Cinema</option>
-              <option value="film_print">2383 Film Print</option>
-              <option value="noir">High-Contrast Noir</option>
-              <option value="vivid_pop">Vibrant Creator Pop</option>
-            </select>
-          </label>
-          <label>Aspect Framing
-            <select id="editorAspectRatio">
-              <option value="16:9">16:9 Widescreen (800x450)</option>
-              <option value="9:16">9:16 Pulse Short (450x800)</option>
-              <option value="1:1">1:1 Square (600x600)</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="two-col">
-          <label>Brightness (<span id="editorBrightVal">100</span>%)
-            <input id="editorBrightness" type="range" min="40" max="160" value="100" />
-          </label>
-          <label>Contrast (<span id="editorContrastVal">100</span>%)
-            <input id="editorContrast" type="range" min="40" max="180" value="100" />
-          </label>
-        </div>
-
-        <div class="two-col">
-          <label>Saturation (<span id="editorSatVal">100</span>%)
-            <input id="editorSaturation" type="range" min="0" max="200" value="100" />
-          </label>
-          <label>Speed (<span id="editorSpeedVal">1.0</span>x) &amp; Audio Gain (<span id="editorGainVal">100</span>%)
-            <div style="display:flex;gap:8px;">
-              <input id="editorSpeed" type="range" min="0.5" max="2" step="0.25" value="1" />
-              <input id="editorGain" type="range" min="0" max="150" step="5" value="100" />
-            </div>
-          </label>
-        </div>
-
-        <div class="two-col">
-          <label>Title / Lower-Third Overlay Text
-            <input id="editorTitleOverlay" type="text" placeholder="Optional caption or title overlay..." />
-          </label>
-          <label>Upload Format
-            <select id="editorPubType">
-              <option value="auto">Auto (&lt;90s = Pulse Short)</option>
-              <option value="video">Video (up to 2h)</option>
-              <option value="short">Pulse Short (&lt;90s)</option>
-            </select>
-          </label>
-        </div>
-
-        <label>Edited Release Title
-          <input id="editorPubTitle" type="text" placeholder="Enter title for MONTUNE..." />
-        </label>
-        <label>Description
-          <textarea id="editorPubDesc" rows="2" placeholder="Describe your edited video..."></textarea>
-        </label>
-
-        <div id="editorStatus" class="muted" style="font-size:12px;"></div>
-        <div id="editorError" class="form-error"></div>
-
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button type="button" id="editorRenderAndUploadBtn" class="btn-gold-pill" style="flex:1;">Render &amp; Upload Edited Video</button>
-          <button type="button" id="editorDownloadBtn" class="btn-glass">⬇ Download Edited File</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- PUBLISH MODAL -->
-  <div id="publishModal" class="modal-overlay hidden">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h3>Upload to MONTUNE</h3>
-        <button type="button" class="close-x" onclick="closeModal('publishModal')">✕</button>
-      </div>
-      <form id="publishForm" class="modal-form">
-        <label>Title
-          <input id="pubTitle" type="text" placeholder="Enter title" required />
-        </label>
-        <label>Description
-          <textarea id="pubDesc" rows="2" placeholder="Describe your release..."></textarea>
-        </label>
-        <div class="two-col">
-          <label>Format
-            <select id="pubType">
-              <option value="auto">Auto (&lt;90s = Pulse Short)</option>
-              <option value="video">Video (up to 2h)</option>
-              <option value="short">Pulse Short (&lt;90s)</option>
-              <option value="music">Sonic Music</option>
-            </select>
-          </label>
-          <label>Duration (seconds, max 7200)
-            <input id="pubDuration" type="number" min="1" max="7200" value="45" required />
-          </label>
-        </div>
-        <label class="file-drop">
-          <input id="pubFile" type="file" accept="video/*,audio/*" />
-          <span id="pubFileLabel">Select Video or Audio File from Device</span>
-        </label>
-        <div id="uploadProgressWrap" class="progress-wrap hidden">
-          <div id="uploadProgressFill" class="progress-fill"></div>
-        </div>
-        <div id="pubError" class="form-error"></div>
-        <button type="submit" id="pubSubmitBtn" class="btn-gold-pill full-w">Publish Now</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- PROFILE & SETTINGS MODAL -->
+  <!-- Profile & Settings Modal -->
   <div id="profileSettingsModal" class="modal-overlay hidden">
     <div class="modal-card">
-      <div class="modal-head">
-        <h3>Profile Photo &amp; Account Settings</h3>
-        <button type="button" class="close-x" onclick="closeModal('profileSettingsModal')">✕</button>
+      <div class="modal-header">
+        <h2>Profile & Channel Settings</h2>
+        <button type="button" class="modal-close" onclick="closeModal('profileSettingsModal')">✕</button>
       </div>
-      <form id="profileSettingsForm" class="modal-form">
-        <div class="avatar-upload-row">
+      <form id="profileSettingsForm" class="form-stack">
+        <div style="display:flex;align-items:center;gap:14px;">
           <div class="profile-avatar-circle">
             <img id="settingsAvatarPreview" class="hidden" alt="Avatar Preview" />
             <span id="settingsAvatarFallback">M</span>
           </div>
           <label class="btn-glass" style="cursor:pointer;">
-            Change Profile Photo
-            <input id="settingsAvatarInput" type="file" accept="image/*" class="hidden" />
+            Change Avatar
+            <input type="file" id="settingsAvatarInput" accept="image/*" hidden />
           </label>
         </div>
-
-        <label>Your Name
-          <input id="setDisplayName" type="text" required />
-        </label>
-        <label>Channel / Page Name
-          <input id="setChannelName" type="text" required />
-        </label>
-        <label>Channel Bio
-          <textarea id="setBio" rows="2" placeholder="Tell viewers about your page..."></textarea>
-        </label>
-
-        <div class="settings-group-title">Playback &amp; Experience</div>
-        <label class="check-row">
-          <input id="setAutoplay" type="checkbox" />
-          <span>Autoplay next media in theater</span>
-        </label>
-        <label class="check-row">
-          <input id="setSpatialSonic" type="checkbox" />
-          <span>Spatial Sonic audio boost &amp; UI feedback</span>
-        </label>
-        <label class="check-row">
-          <input id="setPrivateLikes" type="checkbox" />
-          <span>Keep my liked tracks private</span>
-        </label>
-        <label class="check-row">
-          <input id="setVipStatus" type="checkbox" />
-          <span>VIP Subscription Creator Badge ★</span>
-        </label>
-
-        <div id="settingsStatus" class="muted" style="font-size:12px;"></div>
-        <div style="display:flex;gap:10px;margin-top:6px;">
-          <button type="submit" class="btn-gold-pill" style="flex:1;">Save Profile &amp; Settings</button>
+        <input id="setDisplayName" type="text" placeholder="Display Name" required />
+        <input id="setChannelName" type="text" placeholder="Channel Name" required />
+        <textarea id="setBio" rows="2" placeholder="Channel Bio"></textarea>
+        <label><input type="checkbox" id="setAutoplay" /> Autoplay next video</label>
+        <label><input type="checkbox" id="setSpatialSonic" /> Spatial & UI tap audio feedback</label>
+        <label><input type="checkbox" id="setPrivateLikes" /> Keep likes private</label>
+        <label><input type="checkbox" id="setVipStatus" /> VIP Subscription Badge</label>
+        <div id="settingsStatus" class="muted"></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;">
           <button type="button" id="logoutCreatorBtn" class="btn-crimson">Sign Out</button>
+          <button type="submit" class="btn-gold-pill">Save Profile</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ACCOUNT MODAL (GOOGLE + MANUAL LOGIN / SIGN UP) -->
-  <div id="accountModal" class="modal-overlay hidden">
-    <div class="modal-card google-only-card">
-      <div class="modal-head">
-        <h3>MONTUNE Account</h3>
-        <button type="button" class="close-x" onclick="closeModal('accountModal')">✕</button>
+  <!-- Upload / Publish Modal -->
+  <div id="publishModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Publish Video, Short or Sonic Track</h2>
+        <button type="button" class="modal-close" onclick="closeModal('publishModal')">✕</button>
       </div>
-      <div class="google-auth-heading">Login or Sign Up</div>
-      <p class="muted google-gate-sub">Continue with Google or use your email and password.</p>
-      <button type="button" id="modalKeepUsingGoogleBtn" class="keep-google-btn">
-        <span>Keep Using Google</span>
-        <span class="google-g-badge" aria-hidden="true">G</span>
-      </button>
-      <div id="modalGoogleAuthStatus" class="form-error"></div>
-
-      <div class="auth-divider"><span>OR</span></div>
-
-      <div class="auth-mode-tabs">
-        <button type="button" id="modalTabLogin" class="auth-tab-btn active">Manual Login</button>
-        <button type="button" id="modalTabSignup" class="auth-tab-btn">Manual Sign Up</button>
-      </div>
-
-      <form id="modalManualLoginForm" class="modal-form auth-panel">
-        <label>Email
-          <input id="modalLoginEmail" type="email" placeholder="you@example.com" required />
+      <form id="publishForm" class="form-stack">
+        <input id="pubTitle" type="text" placeholder="Title" required />
+        <textarea id="pubDesc" rows="2" placeholder="Description"></textarea>
+        <select id="pubType">
+          <option value="auto">Auto-Detect (Short < 90s / Cinema)</option>
+          <option value="video">Cinema Video</option>
+          <option value="short">Pulse Short (< 90s)</option>
+          <option value="music">Sonic Audio</option>
+        </select>
+        <input id="pubDuration" type="number" min="1" max="7200" value="30" required />
+        <label class="btn-glass" style="cursor:pointer;text-align:center;">
+          <span id="pubFileLabel">Select Video or Audio File from Device</span>
+          <input type="file" id="pubFile" accept="video/*,audio/*" hidden />
         </label>
-        <label>Password
-          <input id="modalLoginPassword" type="password" placeholder="Enter password" required />
-        </label>
-        <div id="modalLoginError" class="form-error"></div>
-        <button type="submit" class="btn-gold-pill full-w">Login with Email</button>
-      </form>
-
-      <form id="modalManualSignupForm" class="modal-form auth-panel hidden">
-        <label>Your Name
-          <input id="modalSignupName" type="text" placeholder="Your name" required />
-        </label>
-        <label>Channel / Page Name
-          <input id="modalSignupChannel" type="text" placeholder="Your channel name" required />
-        </label>
-        <label>Email
-          <input id="modalSignupEmail" type="email" placeholder="you@example.com" required />
-        </label>
-        <label>Password (min 6 chars)
-          <input id="modalSignupPassword" type="password" minlength="6" placeholder="Create password" required />
-        </label>
-        <div id="modalSignupError" class="form-error"></div>
-        <button type="submit" class="btn-gold-pill full-w">Create Account</button>
+        <div id="uploadProgressWrap" class="upload-progress-wrap hidden">
+          <div id="uploadProgressFill" class="upload-progress-fill"></div>
+        </div>
+        <div id="pubError" style="color:#f87171;font-size:12px;"></div>
+        <button type="submit" id="pubSubmitBtn" class="btn-gold-pill">Publish to MONTUNE</button>
       </form>
     </div>
   </div>
 
-  <!-- THEATER MODAL -->
+  <!-- Go Live Modal -->
+  <div id="goLiveModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Start Live Broadcast</h2>
+        <button type="button" class="modal-close" onclick="closeModal('goLiveModal')">✕</button>
+      </div>
+      <form id="goLiveForm" class="form-stack">
+        <input id="liveTitleInput" type="text" placeholder="Live stream title" required />
+        <select id="liveCategoryInput">
+          <option value="Creator Studio">Creator Studio</option>
+          <option value="Cinema & Film">Cinema & Film</option>
+          <option value="Sonic Live DJ">Sonic Live DJ</option>
+          <option value="Gaming & Tech">Gaming & Tech</option>
+        </select>
+        <label><input type="checkbox" id="liveEnableCam" checked /> Enable Camera</label>
+        <label><input type="checkbox" id="liveEnableScreen" /> Share Screen</label>
+        <label><input type="checkbox" id="liveEnableMic" checked /> Enable Microphone</label>
+        <div id="goLiveError" style="color:#f87171;font-size:12px;"></div>
+        <button type="submit" class="btn-live-pill">● Go Live</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Theater Player Modal -->
   <div id="theaterModal" class="modal-overlay hidden">
-    <div class="modal-card theater-card">
-      <div class="modal-head">
-        <h3 id="theaterTitle">Now Playing</h3>
-        <button type="button" class="close-x" onclick="closeModal('theaterModal')">✕</button>
+    <div class="theater-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="theaterTitle">Title</h3>
+          <div>
+            <strong id="theaterCreator">Channel</strong>
+            <span id="theaterMeta" class="muted"></span>
+          </div>
+        </div>
+        <button type="button" class="modal-close" onclick="closeModal('theaterModal')">✕</button>
       </div>
       <div id="theaterScreen" class="theater-screen"></div>
-      <div class="theater-meta-row">
-        <div>
-          <strong id="theaterCreator"></strong>
-          <span id="theaterMeta" class="muted"></span>
-        </div>
+      <p id="theaterDesc" class="muted" style="margin:0;"></p>
+      <div class="theater-meta-bar">
         <div class="theater-btns">
-          <button type="button" id="theaterShareBtn" class="btn-glass">🔗 Copy Link</button>
           <button type="button" id="theaterLikeBtn" class="btn-glass">♥ <span id="theaterLikes">0</span></button>
-          <button type="button" id="theaterFollowBtn" class="btn-gold-pill">Follow Creator</button>
-          <button type="button" id="theaterRemoveBtn" class="btn-crimson hidden">Remove Upload</button>
+          <button type="button" id="theaterFollowBtn" class="btn-glass">+ Follow</button>
+          <button type="button" id="theaterShareBtn" class="btn-glass">🔗 Copy Link</button>
+          <button type="button" id="theaterRemoveBtn" class="btn-crimson hidden">Remove</button>
         </div>
       </div>
-      <p id="theaterDesc" class="muted" style="margin-top:10px;"></p>
+    </div>
+  </div>
+
+  <!-- DaVinci Resolve / Premiere Pro NLE Workstation Modal -->
+  <div id="videoEditorModal" class="modal-overlay nle-modal-shell hidden">
+    <div class="nle-workstation">
+      <header class="nle-topbar">
+        <div class="nle-brand-cluster">
+          <span class="nle-badge">STUDIO NLE</span>
+          <span>MONTUNE Cut, Color & Fairlight Workstation</span>
+        </div>
+
+        <div class="nle-page-tabs" role="tablist">
+          <button type="button" class="nle-page-tab active" data-nle-page="edit">✂ Edit</button>
+          <button type="button" class="nle-page-tab" data-nle-page="color">🎨 Color</button>
+          <button type="button" class="nle-page-tab" data-nle-page="audio">🎚 Fairlight</button>
+          <button type="button" class="nle-page-tab" data-nle-page="deliver">🚀 Deliver</button>
+        </div>
+
+        <div class="nle-top-actions">
+          <span id="editorStatus" style="font-size:11px;color:#fbbf24;"></span>
+          <span id="editorError" style="font-size:11px;color:#f87171;"></span>
+          <button type="button" id="editorDownloadBtn" class="nle-tbtn">⬇ Export WebM</button>
+          <button type="button" id="editorRenderAndUploadBtn" class="nle-tbtn primary">▲ Render & Publish</button>
+          <button type="button" class="nle-tbtn" onclick="closeMontuneEditor()" title="Close Workstation">✕</button>
+        </div>
+      </header>
+
+      <div class="nle-deck">
+        <!-- Left: Media Pool & Effects Toolbox -->
+        <aside class="nle-pane">
+          <div class="nle-pane-header">
+            <span>Media Pool & FX Bin</span>
+            <label class="nle-tbtn primary" style="padding:2px 8px;cursor:pointer;">
+              + Import
+              <input type="file" id="editorSourceFile" accept="video/*" hidden />
+            </label>
+          </div>
+
+          <div class="nle-pane-body">
+            <div id="editorMediaBinItem" class="nle-media-card">
+              <strong id="editorBinFilename">No media imported</strong>
+              <span id="editorBinMeta" class="muted">Click + Import to load MP4 / MOV / WebM</span>
+            </div>
+
+            <div class="nle-control-title">Sequence Aspect & Raster</div>
+            <select id="editorAspectRatio" class="nle-select-dark">
+              <option value="16:9">16:9 Cinema Master (1920×1080)</option>
+              <option value="9:16">9:16 Pulse Vertical (1080×1920)</option>
+              <option value="1:1">1:1 Square Social (1080×1080)</option>
+            </select>
+
+            <div class="nle-control-title">Video Transitions</div>
+            <div class="nle-fx-grid">
+              <button type="button" class="nle-fx-chip active" data-trans-preset="none">Cut (None)</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="crossfade">Cross Dissolve</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="dip_black">Dip to Black</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="zoom_punch">Zoom Punch</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="slide_left">Push Slide</button>
+            </div>
+            <input type="hidden" id="editorTransitionType" value="none" />
+
+            <div class="nle-slider-row">
+              <span>Trans Dur</span>
+              <input type="range" id="editorTransitionDur" min="0.2" max="2.5" step="0.1" value="0.8" />
+              <span class="nle-num-val"><span id="editorTransDurVal">0.8</span>s</span>
+            </div>
+
+            <div class="nle-control-title">DaVinci Look LUTs</div>
+            <div class="nle-fx-grid">
+              <button type="button" class="nle-fx-chip active" data-lut-preset="none">Rec.709 Neutral</button>
+              <button type="button" class="nle-fx-chip" data-lut-preset="teal_orange">Teal & Orange</button>
+              <button type="button" class="nle-fx-chip" data-lut-preset="film_print">Kodak 2383 Print</button>
+              <button type="button" class="nle-fx-chip" data-lut-preset="noir">Silver Noir B&W</button>
+              <button type="button" class="nle-fx-chip" data-lut-preset="vivid_pop">HDR Vivid Pop</button>
+            </div>
+            <input type="hidden" id="editorLutPreset" value="none" />
+          </div>
+        </aside>
+
+        <!-- Center: Program Monitor + Live RGB Scope -->
+        <section class="nle-monitor-pane">
+          <div class="nle-pane-header">
+            <span>Program Monitor — Master Timeline</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <label style="font-size:10px;display:flex;align-items:center;gap:4px;cursor:pointer;">
+                <input type="checkbox" id="editorSafeGuidesToggle" checked /> Safe Margins
+              </label>
+              <label style="font-size:10px;display:flex;align-items:center;gap:4px;cursor:pointer;">
+                <input type="checkbox" id="editorScopesToggle" checked /> RGB Scope
+              </label>
+            </div>
+          </div>
+
+          <div class="nle-monitor-stage">
+            <div class="nle-canvas-wrap">
+              <canvas id="editorPreviewCanvas" width="800" height="450"></canvas>
+              <div id="editorSafeGuidesOverlay" class="nle-safe-guides"></div>
+              <video id="editorSourceVideo" playsinline crossorigin="anonymous" hidden></video>
+            </div>
+
+            <div id="editorScopePanel" class="nle-scope-box">
+              <div class="nle-scope-label">
+                <span>RGB PARADE / LUMA</span>
+                <span>IRE 100</span>
+              </div>
+              <canvas id="editorScopeCanvas" width="180" height="110"></canvas>
+              <div style="font-size:10px;color:#64748b;display:flex;justify-content:space-between;">
+                <span>R/G/B Trace</span>
+                <span id="editorRenderFps">30 fps</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="nle-transport-bar">
+            <div id="editorTimecodeDisplay" class="nle-timecode">00:00:00:00</div>
+
+            <div class="nle-transport-btns">
+              <button type="button" id="editorJumpStartBtn" class="nle-tbtn" title="Go to In Point (Home)">⏮</button>
+              <button type="button" id="editorStepBackBtn" class="nle-tbtn" title="Step Back 1 Frame (Left Arrow)">◀|</button>
+              <button type="button" id="editorPlayToggleBtn" class="nle-tbtn primary" title="Play / Pause (Space)">▶ Play</button>
+              <button type="button" id="editorStepFwdBtn" class="nle-tbtn" title="Step Forward 1 Frame (Right Arrow)">|▶</button>
+              <button type="button" id="editorMarkInBtn" class="nle-tbtn" title="Mark In (I)">{ In</button>
+              <button type="button" id="editorMarkOutBtn" class="nle-tbtn" title="Mark Out (O)">Out }</button>
+              <button type="button" id="editorSplitBtn" class="nle-tbtn" title="Razor Blade Split at Playhead (B)">✂ Razor</button>
+            </div>
+
+            <span id="editorTimeReadout" style="font-family:monospace;font-size:11px;color:#94a3b8;">0.0s / 30.0s</span>
+          </div>
+        </section>
+
+        <!-- Right: Technical Inspector -->
+        <aside class="nle-pane">
+          <div class="nle-inspector-tabs">
+            <button type="button" class="nle-insp-tab active" data-insp-tab="transform">Transform</button>
+            <button type="button" class="nle-insp-tab" data-insp-tab="color">Color</button>
+            <button type="button" class="nle-insp-tab" data-insp-tab="audio">Audio</button>
+            <button type="button" class="nle-insp-tab" data-insp-tab="deliver">Publish</button>
+          </div>
+
+          <div class="nle-pane-body">
+            <div id="insp-panel-transform" class="nle-control-group">
+              <div class="nle-control-title">Video Transform & Speed</div>
+              <div class="nle-slider-row">
+                <span>Zoom Scale</span>
+                <input type="range" id="editorZoomScale" min="50" max="200" value="100" />
+                <span class="nle-num-val"><span id="editorZoomVal">100</span>%</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Position X</span>
+                <input type="range" id="editorPosX" min="-300" max="300" value="0" />
+                <span class="nle-num-val"><span id="editorPosXVal">0</span>px</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Position Y</span>
+                <input type="range" id="editorPosY" min="-300" max="300" value="0" />
+                <span class="nle-num-val"><span id="editorPosYVal">0</span>px</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Rotation</span>
+                <input type="range" id="editorRotation" min="-180" max="180" value="0" />
+                <span class="nle-num-val"><span id="editorRotVal">0</span>°</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Speed Rate</span>
+                <input type="range" id="editorSpeed" min="0.25" max="2.5" step="0.05" value="1" />
+                <span class="nle-num-val"><span id="editorSpeedVal">1</span>×</span>
+              </div>
+
+              <div class="nle-control-title" style="margin-top:4px;">Lower-Third Title Graphic (V2)</div>
+              <input type="text" id="editorTitleOverlay" class="nle-input-dark" placeholder="Enter lower-third title or watermark..." />
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                <select id="editorTitlePosition" class="nle-select-dark">
+                  <option value="bottom">Lower Third</option>
+                  <option value="center">Center Title</option>
+                  <option value="top">Top Chyron</option>
+                </select>
+                <input type="color" id="editorTitleColor" value="#fbbf24" class="nle-input-dark" style="height:28px;padding:2px;" />
+              </div>
+            </div>
+
+            <div id="insp-panel-color" class="nle-control-group">
+              <div class="nle-control-title">Primary Color Grading</div>
+              <div class="nle-slider-row">
+                <span>Exposure</span>
+                <input type="range" id="editorBrightness" min="40" max="180" value="100" />
+                <span class="nle-num-val"><span id="editorBrightVal">100</span>%</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Contrast</span>
+                <input type="range" id="editorContrast" min="40" max="200" value="100" />
+                <span class="nle-num-val"><span id="editorContrastVal">100</span>%</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Saturation</span>
+                <input type="range" id="editorSaturation" min="0" max="220" value="100" />
+                <span class="nle-num-val"><span id="editorSatVal">100</span>%</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Temp / Hue</span>
+                <input type="range" id="editorHueRotate" min="-45" max="45" value="0" />
+                <span class="nle-num-val"><span id="editorHueVal">0</span>°</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Vignette</span>
+                <input type="range" id="editorVignette" min="0" max="85" value="0" />
+                <span class="nle-num-val"><span id="editorVignetteVal">0</span>%</span>
+              </div>
+              <button type="button" id="editorResetGradeBtn" class="nle-tbtn">↺ Reset Color Grade</button>
+            </div>
+
+            <div id="insp-panel-audio" class="nle-control-group">
+              <div class="nle-control-title">Fairlight Channel Strip (A1)</div>
+              <div class="nle-slider-row">
+                <span>Master Gain</span>
+                <input type="range" id="editorGain" min="0" max="200" value="100" />
+                <span class="nle-num-val"><span id="editorGainVal">100</span>%</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Voice EQ</span>
+                <select id="editorAudioEqPreset" class="nle-select-dark">
+                  <option value="flat">Flat Studio Reference</option>
+                  <option value="voice">Broadcast Vocal Clarity</option>
+                  <option value="bass">Cinema Sub Boost</option>
+                </select>
+                <span class="nle-num-val">EQ</span>
+              </div>
+              <div class="nle-vu-meter">
+                <div id="editorVuFill" class="nle-vu-fill"></div>
+              </div>
+            </div>
+
+            <div id="insp-panel-deliver" class="nle-control-group">
+              <div class="nle-control-title">Deliver & MONTUNE Release</div>
+              <input type="text" id="editorPubTitle" class="nle-input-dark" placeholder="Release Title (Required)" />
+              <select id="editorPubType" class="nle-select-dark">
+                <option value="auto">Auto-Detect (Short <90s / Cinema)</option>
+                <option value="video">Cinema Long-Form Video</option>
+                <option value="short">Pulse Short (< 90s)</option>
+              </select>
+              <textarea id="editorPubDesc" rows="2" class="nle-input-dark" placeholder="Production notes & description..."></textarea>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Bottom: Multi-Track Magnetic Timeline -->
+      <section class="nle-timeline">
+        <div class="nle-tl-toolbar">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <strong style="color:#fbbf24;">TIMELINE</strong>
+            <span>In: <input type="number" id="editorTrimStart" value="0" min="0" step="0.1" class="nle-input-dark" style="width:64px;display:inline-block;padding:2px 5px;" />s</span>
+            <span>Out: <input type="number" id="editorTrimEnd" value="30" min="0.1" step="0.1" class="nle-input-dark" style="width:64px;display:inline-block;padding:2px 5px;" />s</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="muted">Shortcuts: Space (Play), I (In), O (Out), B (Razor), ←/→ (Frame)</span>
+          </div>
+        </div>
+
+        <div class="nle-tl-body">
+          <div class="nle-track-headers">
+            <div class="nle-ruler-corner">TC 30FPS</div>
+            <div class="nle-track-hdr">
+              <span><span class="nle-track-tag v2">V2</span> GFX</span>
+              <button type="button" id="editorTrackV2Toggle" class="nle-tbtn" style="padding:1px 6px;font-size:10px;">👁</button>
+            </div>
+            <div class="nle-track-hdr">
+              <span><span class="nle-track-tag v1">V1</span> VIDEO</span>
+              <span style="font-size:10px;color:#64748b;">LOCK</span>
+            </div>
+            <div class="nle-track-hdr">
+              <span><span class="nle-track-tag a1">A1</span> AUDIO</span>
+              <button type="button" id="editorTrackA1MuteBtn" class="nle-tbtn" style="padding:1px 6px;font-size:10px;">M</button>
+            </div>
+          </div>
+
+          <div class="nle-track-lanes" id="editorTimelineLanes">
+            <div id="editorTimeRuler" class="nle-time-ruler" title="Click anywhere on ruler to scrub playhead"></div>
+            <div class="nle-lane">
+              <div id="editorV2ClipBar" class="nle-clip-bar v2-clip">V2 Title / Graphic Overlay Track</div>
+            </div>
+            <div class="nle-lane">
+              <div id="editorV1ClipBar" class="nle-clip-bar v1-clip">V1 Master Video Clip (0.0s → 30.0s)</div>
+            </div>
+            <div class="nle-lane">
+              <div id="editorA1ClipBar" class="nle-clip-bar a1-clip">A1 Stereo PCM Audio Track • 48kHz</div>
+            </div>
+            <div id="editorPlayheadLine" class="nle-playhead"></div>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 

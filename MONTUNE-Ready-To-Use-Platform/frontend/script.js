@@ -60,7 +60,11 @@ let editorRafId = null;
 let editorAudioCtx = null;
 let editorAudioSource = null;
 let editorGainNode = null;
+let editorEqFilterNode = null;
+let editorAnalyserNode = null;
 let editorObjectUrl = "";
+let editorV2Enabled = true;
+let editorA1Muted = false;
 
 function esc(str) {
   return String(str ?? "")
@@ -78,6 +82,17 @@ function fmtTime(sec) {
   return h > 0
     ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`
     : `${m}:${String(r).padStart(2, "0")}`;
+}
+
+function formatSmpteTimecode(seconds, fps = 30) {
+  const safe = Math.max(0, Number(seconds || 0));
+  const totalFrames = Math.floor(safe * fps);
+  const frames = totalFrames % fps;
+  const totalSeconds = Math.floor(totalFrames / fps);
+  const secs = totalSeconds % 60;
+  const mins = Math.floor(totalSeconds / 60) % 60;
+  const hrs = Math.floor(totalSeconds / 3600);
+  return [hrs, mins, secs, frames].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
 function formatLiveClock(secs) {
@@ -1829,23 +1844,24 @@ document.getElementById("completeTaskEarnBtn")?.addEventListener("click", handle
 document.getElementById("exchangeVipBtn")?.addEventListener("click", handleExchangeVip);
 
 // ============================================================================
-// DAVINCI / PREMIERE-STYLE VIDEO EDITOR & UPLOAD WORKFLOW
+// DAVINCI RESOLVE / PREMIERE PRO NLE WORKSTATION ENGINE
 // ============================================================================
 function buildEditorFilterCss() {
   const b = Number(document.getElementById("editorBrightness")?.value || 100);
   const c = Number(document.getElementById("editorContrast")?.value || 100);
   const s = Number(document.getElementById("editorSaturation")?.value || 100);
+  const hue = Number(document.getElementById("editorHueRotate")?.value || 0);
   const lut = String(document.getElementById("editorLutPreset")?.value || "none");
 
-  const parts = [`brightness(${b}%)`, `contrast(${c}%)`, `saturate(${s}%)`];
+  const parts = [`brightness(${b}%)`, `contrast(${c}%)`, `saturate(${s}%)`, `hue-rotate(${hue}deg)`];
   if (lut === "teal_orange") {
-    parts.push("hue-rotate(-10deg)", "contrast(112%)", "saturate(122%)");
+    parts.push("hue-rotate(-10deg)", "contrast(114%)", "saturate(124%)");
   } else if (lut === "film_print") {
-    parts.push("sepia(14%)", "contrast(116%)", "brightness(97%)");
+    parts.push("sepia(15%)", "contrast(118%)", "brightness(97%)");
   } else if (lut === "noir") {
-    parts.push("grayscale(100%)", "contrast(135%)");
+    parts.push("grayscale(100%)", "contrast(138%)");
   } else if (lut === "vivid_pop") {
-    parts.push("saturate(145%)", "contrast(108%)");
+    parts.push("saturate(148%)", "contrast(110%)");
   }
   return parts.join(" ");
 }
@@ -1866,6 +1882,97 @@ function applyEditorAspectSize() {
   }
 }
 
+function renderRgbParadeScope(sourceCtx, w, h) {
+  const scopeCanvas = document.getElementById("editorScopeCanvas");
+  const scopePanel = document.getElementById("editorScopePanel");
+  if (!scopeCanvas || !scopePanel || scopePanel.classList.contains("hidden")) return;
+  const sCtx = scopeCanvas.getContext("2d");
+  if (!sCtx) return;
+
+  const sw = scopeCanvas.width;
+  const sh = scopeCanvas.height;
+  sCtx.fillStyle = "#06080d";
+  sCtx.fillRect(0, 0, sw, sh);
+
+  sCtx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+  sCtx.lineWidth = 1;
+  [0.25, 0.5, 0.75].forEach((p) => {
+    sCtx.beginPath();
+    sCtx.moveTo(0, sh * p);
+    sCtx.lineTo(sw, sh * p);
+    sCtx.stroke();
+  });
+
+  try {
+    const sample = sourceCtx.getImageData(0, 0, w, h).data;
+    const cols = 60;
+    const colW = sw / 3 / cols;
+    const stepX = Math.max(1, Math.floor(w / cols));
+    const stepY = Math.max(1, Math.floor(h / 45));
+
+    for (let cx = 0; cx < cols; cx++) {
+      const px = cx * stepX;
+      for (let py = 0; py < h; py += stepY) {
+        const idx = (py * w + px) * 4;
+        const r = sample[idx] / 255;
+        const g = sample[idx + 1] / 255;
+        const b = sample[idx + 2] / 255;
+
+        sCtx.fillStyle = "rgba(248, 113, 113, 0.24)";
+        sCtx.fillRect(cx * colW, sh - r * sh, colW, 1.5);
+
+        sCtx.fillStyle = "rgba(74, 222, 128, 0.24)";
+        sCtx.fillRect(sw / 3 + cx * colW, sh - g * sh, colW, 1.5);
+
+        sCtx.fillStyle = "rgba(96, 165, 250, 0.24)";
+        sCtx.fillRect((2 * sw) / 3 + cx * colW, sh - b * sh, colW, 1.5);
+      }
+    }
+  } catch (_) {}
+}
+
+function updateTimelineVisuals(curTime, mediaDur, trimStart, trimEnd) {
+  const total = Math.max(0.1, mediaDur || trimEnd || 30);
+  const pct = Math.min(100, Math.max(0, (curTime / total) * 100));
+  const inPct = Math.min(100, Math.max(0, (trimStart / total) * 100));
+  const outPct = Math.min(100, Math.max(inPct + 1, (trimEnd / total) * 100));
+  const widthPct = Math.max(2, outPct - inPct);
+
+  const playhead = document.getElementById("editorPlayheadLine");
+  if (playhead) playhead.style.left = `${pct}%`;
+
+  ["editorV1ClipBar", "editorA1ClipBar", "editorV2ClipBar"].forEach((id) => {
+    const bar = document.getElementById(id);
+    if (bar) {
+      bar.style.left = `${inPct}%`;
+      bar.style.width = `${widthPct}%`;
+    }
+  });
+
+  const v1Bar = document.getElementById("editorV1ClipBar");
+  if (v1Bar) {
+    v1Bar.textContent = `V1 Master Clip (${trimStart.toFixed(1)}s → ${trimEnd.toFixed(1)}s)`;
+  }
+
+  const tc = document.getElementById("editorTimecodeDisplay");
+  if (tc) tc.textContent = formatSmpteTimecode(curTime, 30);
+
+  const readout = document.getElementById("editorTimeReadout");
+  if (readout) readout.textContent = `${curTime.toFixed(1)}s / ${trimEnd.toFixed(1)}s`;
+
+  const vuFill = document.getElementById("editorVuFill");
+  if (vuFill) {
+    if (editorA1Muted) {
+      vuFill.style.width = "0%";
+    } else if (editorAnalyserNode) {
+      const bins = new Uint8Array(editorAnalyserNode.frequencyBinCount);
+      editorAnalyserNode.getByteFrequencyData(bins);
+      const avg = bins.reduce((a, b) => a + b, 0) / Math.max(1, bins.length);
+      vuFill.style.width = `${Math.min(100, Math.round((avg / 180) * 100))}%`;
+    }
+  }
+}
+
 function drawEditorFrame() {
   const canvas = document.getElementById("editorPreviewCanvas");
   const video = document.getElementById("editorSourceVideo");
@@ -1876,7 +1983,7 @@ function drawEditorFrame() {
   const trimStart = Math.max(0, Number(document.getElementById("editorTrimStart")?.value || 0));
   const rawTrimEnd = Number(document.getElementById("editorTrimEnd")?.value || 0);
   const mediaDur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : rawTrimEnd;
-  const trimEnd = rawTrimEnd > trimStart ? Math.min(rawTrimEnd, mediaDur || rawTrimEnd) : mediaDur;
+  const trimEnd = rawTrimEnd > trimStart ? Math.min(rawTrimEnd, mediaDur || rawTrimEnd) : mediaDur || 30;
 
   const speed = Number(document.getElementById("editorSpeed")?.value || 1);
   if (!video.paused && video.playbackRate !== speed) {
@@ -1901,90 +2008,128 @@ function drawEditorFrame() {
     }
   }
 
+  const zoomScale = Number(document.getElementById("editorZoomScale")?.value || 100) / 100;
+  const posX = Number(document.getElementById("editorPosX")?.value || 0);
+  const posY = Number(document.getElementById("editorPosY")?.value || 0);
+  const rotDeg = Number(document.getElementById("editorRotation")?.value || 0);
+  const vignetteAmt = Number(document.getElementById("editorVignette")?.value || 0) / 100;
+
   ctx.save();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#05070d";
+  ctx.fillStyle = "#040508";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   if (video.readyState >= 2) {
     ctx.save();
     ctx.filter = buildEditorFilterCss();
 
-    let dx = 0;
-    let dy = 0;
-    let dw = canvas.width;
-    let dh = canvas.height;
+    let extraScale = 1;
+    let slideOffset = 0;
 
     if (tFactor > 0 && transType === "crossfade") {
-      ctx.globalAlpha = Math.max(0.15, 1 - tFactor * 0.85);
+      ctx.globalAlpha = Math.max(0.12, 1 - tFactor * 0.88);
     } else if (tFactor > 0 && transType === "zoom_punch") {
-      const scale = 1 + tFactor * 0.18;
-      dw = canvas.width * scale;
-      dh = canvas.height * scale;
-      dx = (canvas.width - dw) / 2;
-      dy = (canvas.height - dh) / 2;
+      extraScale = 1 + tFactor * 0.22;
     } else if (tFactor > 0 && transType === "slide_left") {
-      dx = -canvas.width * tFactor * 0.35;
+      slideOffset = -canvas.width * tFactor * 0.35;
     }
 
-    ctx.drawImage(video, dx, dy, dw, dh);
+    ctx.translate(canvas.width / 2 + posX + slideOffset, canvas.height / 2 + posY);
+    ctx.rotate((rotDeg * Math.PI) / 180);
+    ctx.scale(zoomScale * extraScale, zoomScale * extraScale);
+    ctx.drawImage(video, -canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height);
     ctx.restore();
 
     if (tFactor > 0 && transType === "dip_black") {
-      ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.92, tFactor * 0.92)})`;
+      ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.95, tFactor * 0.95)})`;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
+
+    if (vignetteAmt > 0) {
+      const grad = ctx.createRadialGradient(
+        canvas.width / 2,
+        canvas.height / 2,
+        canvas.width * 0.25,
+        canvas.width / 2,
+        canvas.height / 2,
+        canvas.width * 0.72
+      );
+      grad.addColorStop(0, "rgba(0,0,0,0)");
+      grad.addColorStop(1, `rgba(0,0,0,${vignetteAmt})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    renderRgbParadeScope(ctx, canvas.width, canvas.height);
   } else {
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "600 16px sans-serif";
+    ctx.fillStyle = "#64748b";
+    ctx.font = "600 14px Inter, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Load a video file to preview edits", canvas.width / 2, canvas.height / 2);
+    ctx.fillText("PROGRAM MONITOR STANDBY — Click + Import in Media Pool", canvas.width / 2, canvas.height / 2);
   }
 
   const overlayText = String(document.getElementById("editorTitleOverlay")?.value || "").trim();
-  if (overlayText) {
-    const padX = 18;
-    const boxH = 38;
-    const boxY = canvas.height - 64;
-    ctx.fillStyle = "rgba(10, 15, 28, 0.78)";
-    ctx.fillRect(24, boxY, canvas.width - 48, boxH);
+  if (overlayText && editorV2Enabled) {
+    const pos = String(document.getElementById("editorTitlePosition")?.value || "bottom");
+    const accent = String(document.getElementById("editorTitleColor")?.value || "#fbbf24");
+    const boxH = 42;
+    const boxY = pos === "top" ? 28 : pos === "center" ? (canvas.height - boxH) / 2 : canvas.height - 68;
+
+    ctx.fillStyle = "rgba(10, 14, 23, 0.84)";
+    ctx.fillRect(28, boxY, canvas.width - 56, boxH);
+    ctx.fillStyle = accent;
+    ctx.fillRect(28, boxY, 5, boxH);
+
     ctx.fillStyle = "#f8fafc";
-    ctx.font = "700 16px sans-serif";
+    ctx.font = "700 16px Inter, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(overlayText, 24 + padX, boxY + 24);
+    ctx.fillText(overlayText, 44, boxY + 26);
   }
 
   ctx.restore();
-
-  const readout = document.getElementById("editorTimeReadout");
-  if (readout) {
-    const cur = Number(video.currentTime || 0).toFixed(1);
-    const end = Number(trimEnd || mediaDur || 0).toFixed(1);
-    readout.textContent = `${cur}s / ${end}s`;
-  }
-
+  updateTimelineVisuals(Number(video.currentTime || 0), mediaDur, trimStart, trimEnd);
   editorRafId = requestAnimationFrame(drawEditorFrame);
 }
 
 function ensureEditorAudioGain() {
   const video = document.getElementById("editorSourceVideo");
   const gainSlider = document.getElementById("editorGain");
+  const eqPreset = String(document.getElementById("editorAudioEqPreset")?.value || "flat");
   if (!video || !gainSlider) return;
 
-  const gainVal = Number(gainSlider.value || 100) / 100;
+  const gainVal = editorA1Muted ? 0 : Number(gainSlider.value || 100) / 100;
   try {
     if (!editorAudioCtx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         editorAudioCtx = new AudioCtx();
         editorAudioSource = editorAudioCtx.createMediaElementSource(video);
+        editorEqFilterNode = editorAudioCtx.createBiquadFilter();
         editorGainNode = editorAudioCtx.createGain();
-        editorAudioSource.connect(editorGainNode);
-        editorGainNode.connect(editorAudioCtx.destination);
+        editorAnalyserNode = editorAudioCtx.createAnalyser();
+        editorAnalyserNode.fftSize = 64;
+
+        editorAudioSource.connect(editorEqFilterNode);
+        editorEqFilterNode.connect(editorGainNode);
+        editorGainNode.connect(editorAnalyserNode);
+        editorAnalyserNode.connect(editorAudioCtx.destination);
       }
     }
     if (editorAudioCtx && editorAudioCtx.state === "suspended") {
       editorAudioCtx.resume().catch(() => {});
+    }
+    if (editorEqFilterNode) {
+      if (eqPreset === "voice") {
+        editorEqFilterNode.type = "peaking";
+        editorEqFilterNode.frequency.value = 2800;
+        editorEqFilterNode.gain.value = 6;
+      } else if (eqPreset === "bass") {
+        editorEqFilterNode.type = "lowshelf";
+        editorEqFilterNode.frequency.value = 140;
+        editorEqFilterNode.gain.value = 7;
+      } else {
+        editorEqFilterNode.type = "allpass";
+      }
     }
     if (editorGainNode) {
       editorGainNode.gain.value = gainVal;
@@ -1997,6 +2142,20 @@ function ensureEditorAudioGain() {
   video.volume = Math.min(1, Math.max(0, gainVal));
 }
 
+function buildTimelineRulerTicks(totalSeconds) {
+  const ruler = document.getElementById("editorTimeRuler");
+  if (!ruler) return;
+  const dur = Math.max(5, Number(totalSeconds || 30));
+  const ticks = 10;
+  let html = "";
+  for (let i = 0; i <= ticks; i++) {
+    const leftPct = (i / ticks) * 100;
+    const t = ((dur * i) / ticks).toFixed(1);
+    html += `<span style="position:absolute;left:${leftPct}%;top:4px;font-size:9px;font-family:monospace;color:#64748b;transform:translateX(-50%);">| ${t}s</span>`;
+  }
+  ruler.innerHTML = html;
+}
+
 function openMontuneEditor() {
   if (!getUser() || !getAuthToken()) {
     setWorkspaceLocked(true);
@@ -2006,6 +2165,7 @@ function openMontuneEditor() {
   if (!modal) return;
   modal.classList.remove("hidden");
   applyEditorAspectSize();
+  buildTimelineRulerTicks(Number(document.getElementById("editorTrimEnd")?.value || 30));
   if (!editorRafId) {
     editorRafId = requestAnimationFrame(drawEditorFrame);
   }
@@ -2030,7 +2190,7 @@ async function renderEditedVideoBlob(onProgress) {
   const canvas = document.getElementById("editorPreviewCanvas");
   const video = document.getElementById("editorSourceVideo");
   if (!canvas || !video || !video.src) {
-    throw new Error("Please select a source video first.");
+    throw new Error("Import a source video in the Media Pool first.");
   }
 
   ensureEditorAudioGain();
@@ -2041,7 +2201,7 @@ async function renderEditedVideoBlob(onProgress) {
   const speed = Math.max(0.25, Number(document.getElementById("editorSpeed")?.value || 1));
 
   if (!(trimEnd > trimStart)) {
-    throw new Error("Trim Out must be greater than Trim In.");
+    throw new Error("Timeline Out point must be greater than In point.");
   }
 
   const canvasStream = canvas.captureStream(30);
@@ -2102,7 +2262,7 @@ async function renderEditedVideoBlob(onProgress) {
 
     recorder.onerror = () => {
       finishRecording();
-      reject(new Error("Failed to render edited video in browser."));
+      reject(new Error("Failed to render timeline in browser."));
     };
 
     recorder.onstop = () => {
@@ -2137,6 +2297,54 @@ async function renderEditedVideoBlob(onProgress) {
 document.getElementById("topEditVideoBtn")?.addEventListener("click", openMontuneEditor);
 document.getElementById("heroEditVideoBtn")?.addEventListener("click", openMontuneEditor);
 
+document.querySelectorAll(".nle-page-tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".nle-page-tab").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const page = btn.dataset.nlePage;
+    const targetInsp = page === "color" ? "color" : page === "audio" ? "audio" : page === "deliver" ? "deliver" : "transform";
+    document.querySelectorAll(".nle-insp-tab").forEach((t) => {
+      t.classList.toggle("active", t.dataset.inspTab === targetInsp);
+    });
+  });
+});
+
+document.querySelectorAll(".nle-insp-tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".nle-insp-tab").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.inspTab;
+    const targetEl = document.getElementById(`insp-panel-${tab}`);
+    targetEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+});
+
+document.querySelectorAll("[data-trans-preset]").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    document.querySelectorAll("[data-trans-preset]").forEach((c) => c.classList.remove("active"));
+    chip.classList.add("active");
+    const hidden = document.getElementById("editorTransitionType");
+    if (hidden) hidden.value = chip.dataset.transPreset || "none";
+  });
+});
+
+document.querySelectorAll("[data-lut-preset]").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    document.querySelectorAll("[data-lut-preset]").forEach((c) => c.classList.remove("active"));
+    chip.classList.add("active");
+    const hidden = document.getElementById("editorLutPreset");
+    if (hidden) hidden.value = chip.dataset.lutPreset || "none";
+  });
+});
+
+document.getElementById("editorSafeGuidesToggle")?.addEventListener("change", (e) => {
+  document.getElementById("editorSafeGuidesOverlay")?.classList.toggle("hidden", !e.target.checked);
+});
+
+document.getElementById("editorScopesToggle")?.addEventListener("change", (e) => {
+  document.getElementById("editorScopePanel")?.classList.toggle("hidden", !e.target.checked);
+});
+
 document.getElementById("editorSourceFile")?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   const video = document.getElementById("editorSourceVideo");
@@ -2153,6 +2361,12 @@ document.getElementById("editorSourceFile")?.addEventListener("change", (e) => {
   editorObjectUrl = URL.createObjectURL(file);
   video.src = editorObjectUrl;
 
+  const binCard = document.getElementById("editorMediaBinItem");
+  const binName = document.getElementById("editorBinFilename");
+  const binMeta = document.getElementById("editorBinMeta");
+  binCard?.classList.add("active");
+  if (binName) binName.textContent = file.name;
+
   if (titleInput && !titleInput.value.trim()) {
     titleInput.value = file.name.replace(/\.[^.]+$/, "");
   }
@@ -2161,6 +2375,10 @@ document.getElementById("editorSourceFile")?.addEventListener("change", (e) => {
     const dur = Number.isFinite(video.duration) && video.duration > 0 ? Math.min(7200, Math.round(video.duration)) : 30;
     if (trimStartEl) trimStartEl.value = "0";
     if (trimEndEl) trimEndEl.value = String(dur);
+    if (binMeta) {
+      binMeta.textContent = `${video.videoWidth}×${video.videoHeight} • ${dur}s • ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+    }
+    buildTimelineRulerTicks(dur);
   };
 });
 
@@ -2171,10 +2389,46 @@ document.getElementById("editorPlayToggleBtn")?.addEventListener("click", () => 
   ensureEditorAudioGain();
   if (video.paused) {
     video.play().catch(() => {});
-    if (btn) btn.textContent = "⏸ Pause Preview";
+    if (btn) btn.textContent = "⏸ Pause";
   } else {
     video.pause();
-    if (btn) btn.textContent = "▶ Preview Edit";
+    if (btn) btn.textContent = "▶ Play";
+  }
+});
+
+document.getElementById("editorJumpStartBtn")?.addEventListener("click", () => {
+  const video = document.getElementById("editorSourceVideo");
+  const trimStart = Number(document.getElementById("editorTrimStart")?.value || 0);
+  if (video && video.src) video.currentTime = trimStart;
+});
+
+document.getElementById("editorStepBackBtn")?.addEventListener("click", () => {
+  const video = document.getElementById("editorSourceVideo");
+  if (video && video.src) {
+    video.pause();
+    video.currentTime = Math.max(0, video.currentTime - 1 / 30);
+  }
+});
+
+document.getElementById("editorStepFwdBtn")?.addEventListener("click", () => {
+  const video = document.getElementById("editorSourceVideo");
+  if (video && video.src) {
+    video.pause();
+    video.currentTime = Math.min(video.duration || 9999, video.currentTime + 1 / 30);
+  }
+});
+
+document.getElementById("editorMarkInBtn")?.addEventListener("click", () => {
+  const video = document.getElementById("editorSourceVideo");
+  const trimStartEl = document.getElementById("editorTrimStart");
+  if (video && trimStartEl) trimStartEl.value = String(Number(video.currentTime.toFixed(1)));
+});
+
+document.getElementById("editorMarkOutBtn")?.addEventListener("click", () => {
+  const video = document.getElementById("editorSourceVideo");
+  const trimEndEl = document.getElementById("editorTrimEnd");
+  if (video && trimEndEl && video.currentTime > 0) {
+    trimEndEl.value = String(Number(video.currentTime.toFixed(1)));
   }
 });
 
@@ -2186,27 +2440,87 @@ document.getElementById("editorSplitBtn")?.addEventListener("click", () => {
   const splitPoint = Number(video.currentTime || 0);
   if (splitPoint > 0) {
     trimStartEl.value = String(Number(splitPoint.toFixed(1)));
-    if (statusEl) statusEl.textContent = `Trim In set to playhead (${trimStartEl.value}s).`;
+    if (statusEl) statusEl.textContent = `Razor cut applied at ${trimStartEl.value}s.`;
   }
 });
 
-["editorBrightness", "editorContrast", "editorSaturation", "editorSpeed", "editorGain"].forEach((id) => {
-  document.getElementById(id)?.addEventListener("input", () => {
-    const b = document.getElementById("editorBrightness")?.value || "100";
-    const c = document.getElementById("editorContrast")?.value || "100";
-    const s = document.getElementById("editorSaturation")?.value || "100";
-    const sp = document.getElementById("editorSpeed")?.value || "1";
-    const g = document.getElementById("editorGain")?.value || "100";
+document.getElementById("editorTimeRuler")?.addEventListener("click", (e) => {
+  const video = document.getElementById("editorSourceVideo");
+  const ruler = document.getElementById("editorTimeRuler");
+  if (!video || !video.src || !ruler) return;
+  const rect = ruler.getBoundingClientRect();
+  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+  const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Number(document.getElementById("editorTrimEnd")?.value || 30);
+  video.currentTime = ratio * dur;
+});
 
-    if (document.getElementById("editorBrightVal")) document.getElementById("editorBrightVal").textContent = b;
-    if (document.getElementById("editorContrastVal")) document.getElementById("editorContrastVal").textContent = c;
-    if (document.getElementById("editorSatVal")) document.getElementById("editorSatVal").textContent = s;
-    if (document.getElementById("editorSpeedVal")) document.getElementById("editorSpeedVal").textContent = sp;
-    if (document.getElementById("editorGainVal")) document.getElementById("editorGainVal").textContent = g;
+document.getElementById("editorTrackV2Toggle")?.addEventListener("click", (e) => {
+  editorV2Enabled = !editorV2Enabled;
+  e.currentTarget.style.opacity = editorV2Enabled ? "1" : "0.4";
+});
+
+document.getElementById("editorTrackA1MuteBtn")?.addEventListener("click", (e) => {
+  editorA1Muted = !editorA1Muted;
+  e.currentTarget.style.background = editorA1Muted ? "#dc2626" : "";
+  ensureEditorAudioGain();
+});
+
+document.getElementById("editorResetGradeBtn")?.addEventListener("click", () => {
+  const defaults = {
+    editorBrightness: "100",
+    editorContrast: "100",
+    editorSaturation: "100",
+    editorHueRotate: "0",
+    editorVignette: "0"
+  };
+  Object.entries(defaults).forEach(([id, val]) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.value = val;
+      el.dispatchEvent(new Event("input"));
+    }
+  });
+});
+
+[
+  "editorBrightness",
+  "editorContrast",
+  "editorSaturation",
+  "editorHueRotate",
+  "editorVignette",
+  "editorZoomScale",
+  "editorPosX",
+  "editorPosY",
+  "editorRotation",
+  "editorSpeed",
+  "editorGain",
+  "editorTransitionDur"
+].forEach((id) => {
+  document.getElementById(id)?.addEventListener("input", () => {
+    const map = [
+      ["editorBrightness", "editorBrightVal"],
+      ["editorContrast", "editorContrastVal"],
+      ["editorSaturation", "editorSatVal"],
+      ["editorHueRotate", "editorHueVal"],
+      ["editorVignette", "editorVignetteVal"],
+      ["editorZoomScale", "editorZoomVal"],
+      ["editorPosX", "editorPosXVal"],
+      ["editorPosY", "editorPosYVal"],
+      ["editorRotation", "editorRotVal"],
+      ["editorSpeed", "editorSpeedVal"],
+      ["editorGain", "editorGainVal"],
+      ["editorTransitionDur", "editorTransDurVal"]
+    ];
+    map.forEach(([inId, outId]) => {
+      const iEl = document.getElementById(inId);
+      const oEl = document.getElementById(outId);
+      if (iEl && oEl) oEl.textContent = iEl.value;
+    });
     ensureEditorAudioGain();
   });
 });
 
+document.getElementById("editorAudioEqPreset")?.addEventListener("change", ensureEditorAudioGain);
 document.getElementById("editorAspectRatio")?.addEventListener("change", applyEditorAspectSize);
 
 document.getElementById("editorDownloadBtn")?.addEventListener("click", async () => {
@@ -2214,20 +2528,20 @@ document.getElementById("editorDownloadBtn")?.addEventListener("click", async ()
   const statusEl = document.getElementById("editorStatus");
   if (errEl) errEl.textContent = "";
   try {
-    if (statusEl) statusEl.textContent = "Rendering edited clip...";
+    if (statusEl) statusEl.textContent = "Rendering master timeline...";
     const { blob } = await renderEditedVideoBlob((pct) => {
-      if (statusEl) statusEl.textContent = `Rendering edited clip... ${pct}%`;
+      if (statusEl) statusEl.textContent = `Rendering master timeline... ${pct}%`;
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    const safeTitle = (document.getElementById("editorPubTitle")?.value || "montune-edited").trim().replace(/[^a-z0-9-_]+/gi, "_");
+    const safeTitle = (document.getElementById("editorPubTitle")?.value || "montune-master").trim().replace(/[^a-z0-9-_]+/gi, "_");
     a.href = url;
     a.download = `${safeTitle}.webm`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 3000);
-    if (statusEl) statusEl.textContent = "Edited clip downloaded.";
+    if (statusEl) statusEl.textContent = "Master exported.";
   } catch (err) {
     if (errEl) errEl.textContent = err?.message || "Could not export edited video.";
   }
@@ -2244,20 +2558,20 @@ document.getElementById("editorRenderAndUploadBtn")?.addEventListener("click", a
   const type = String(document.getElementById("editorPubType")?.value || "auto");
 
   if (!title) {
-    if (errEl) errEl.textContent = "Please enter a title before uploading.";
+    if (errEl) errEl.textContent = "Enter a Release Title in the Publish inspector first.";
     return;
   }
 
   try {
     if (submitBtn) submitBtn.disabled = true;
-    if (statusEl) statusEl.textContent = "Rendering edited video...";
+    if (statusEl) statusEl.textContent = "Rendering master timeline...";
 
     const { blob, durationSeconds } = await renderEditedVideoBlob((pct) => {
-      if (statusEl) statusEl.textContent = `Rendering edited video... ${pct}%`;
+      if (statusEl) statusEl.textContent = `Rendering master timeline... ${pct}%`;
     });
 
-    if (statusEl) statusEl.textContent = "Uploading edited video to MONTUNE...";
-    const editedFile = new File([blob], `${title.replace(/[^a-z0-9-_]+/gi, "_") || "edited_video"}.webm`, {
+    if (statusEl) statusEl.textContent = "Uploading master to MONTUNE...";
+    const editedFile = new File([blob], `${title.replace(/[^a-z0-9-_]+/gi, "_") || "master_cut"}.webm`, {
       type: blob.type || "video/webm"
     });
 
@@ -2278,11 +2592,11 @@ document.getElementById("editorRenderAndUploadBtn")?.addEventListener("click", a
       throw new Error(data.error || "Upload failed.");
     }
 
-    if (statusEl) statusEl.textContent = "Edited video uploaded!";
+    if (statusEl) statusEl.textContent = "Published!";
     window.closeMontuneEditor();
     await syncAllData();
   } catch (err) {
-    if (errEl) errEl.textContent = err?.message || "Failed to render and upload video.";
+    if (errEl) errEl.textContent = err?.message || "Failed to render and publish video.";
   } finally {
     if (submitBtn) submitBtn.disabled = false;
   }
@@ -2440,6 +2754,39 @@ document.getElementById("pulseNextBtn").addEventListener("click", () => {
 });
 
 document.addEventListener("keydown", (e) => {
+  const editorOpen = !document.getElementById("videoEditorModal")?.classList.contains("hidden");
+  const isTyping = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName || "");
+
+  if (editorOpen && !isTyping) {
+    if (e.code === "Space") {
+      e.preventDefault();
+      document.getElementById("editorPlayToggleBtn")?.click();
+      return;
+    }
+    if (e.key === "i" || e.key === "I") {
+      document.getElementById("editorMarkInBtn")?.click();
+      return;
+    }
+    if (e.key === "o" || e.key === "O") {
+      document.getElementById("editorMarkOutBtn")?.click();
+      return;
+    }
+    if (e.key === "b" || e.key === "B") {
+      document.getElementById("editorSplitBtn")?.click();
+      return;
+    }
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      document.getElementById("editorStepBackBtn")?.click();
+      return;
+    }
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      document.getElementById("editorStepFwdBtn")?.click();
+      return;
+    }
+  }
+
   if (e.key !== "Escape") return;
   document.querySelectorAll(".modal-overlay:not(.hidden)").forEach((modal) => {
     modal.classList.add("hidden");
