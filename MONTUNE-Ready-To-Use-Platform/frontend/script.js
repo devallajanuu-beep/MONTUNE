@@ -67,6 +67,13 @@ let editorObjectUrl = "";
 let editorV2Enabled = true;
 let editorA1Muted = false;
 
+// Lift / Gamma / Gain wheel offsets (-1..1)
+const nleWheelOffsets = {
+  lift: { x: 0, y: 0 },
+  gamma: { x: 0, y: 0 },
+  gain: { x: 0, y: 0 }
+};
+
 // Multi-clip 2-hour timeline state
 let nleImportedFiles = [];
 let nleClips = [
@@ -1935,7 +1942,22 @@ function buildEditorFilterCss() {
   const hue = Number(document.getElementById("editorHueRotate")?.value || 0);
   const lut = String(document.getElementById("editorLutPreset")?.value || "none");
 
-  const parts = [`brightness(${b}%)`, `contrast(${c}%)`, `saturate(${s}%)`, `hue-rotate(${hue}deg)`];
+  const liftMaster = Number(document.getElementById("editorLiftMaster")?.value || 0);
+  const gammaMaster = Number(document.getElementById("editorGammaMaster")?.value || 0);
+  const gainMaster = Number(document.getElementById("editorGainMaster")?.value || 0);
+
+  const wheelHueShift = Math.round(
+    (nleWheelOffsets.lift.x + nleWheelOffsets.gamma.x + nleWheelOffsets.gain.x) * 18
+  );
+  const combinedBrightness = Math.max(20, b + liftMaster * 0.35 + gainMaster * 0.45);
+  const combinedContrast = Math.max(20, c + gammaMaster * 0.4);
+
+  const parts = [
+    `brightness(${combinedBrightness.toFixed(1)}%)`,
+    `contrast(${combinedContrast.toFixed(1)}%)`,
+    `saturate(${s}%)`,
+    `hue-rotate(${hue + wheelHueShift}deg)`
+  ];
   if (lut === "teal_orange") {
     parts.push("hue-rotate(-10deg)", "contrast(114%)", "saturate(124%)");
   } else if (lut === "film_print") {
@@ -2162,18 +2184,94 @@ function updatePreviewTransitionOverlays(nowMs) {
       const dipStrength = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
       dipOverlay.style.opacity = String(Math.min(1, Math.max(0, dipStrength)));
     }
-  } else if (tr.type === "cross-zoom") {
+  } else if (tr.type === "cross-zoom" || tr.type === "push-in-zoom") {
     if (vidA && vidB) {
       const scale = 1 + phase * 0.25;
       vidB.style.transform = `scale(${scale})`;
       vidB.style.opacity = String(Math.min(1, Math.max(0, phase)));
     }
-  } else if (tr.type === "slide-left") {
+  } else if (tr.type === "slide" || tr.type === "push") {
     if (vidA && vidB) {
       vidA.style.transform = `translateX(${-phase * 100}%)`;
       vidB.style.transform = `translateX(${(1 - phase) * 100}%)`;
       vidB.style.opacity = "1";
     }
+  }
+}
+
+function renderTransitionEffect(ctx, canvas, tFactor, transType, nowMs) {
+  if (!tFactor || tFactor <= 0 || !transType || transType === "none" || transType === "cut") {
+    return;
+  }
+
+  const p = Math.min(1, Math.max(0, tFactor));
+  const w = canvas.width;
+  const h = canvas.height;
+
+  if (transType === "dip-to-black" || transType === "dip_black") {
+    ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.95, p * 0.95)})`;
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+
+  if (transType === "iris") {
+    const maxRadius = Math.hypot(w, h) * 0.6;
+    const radius = Math.max(8, maxRadius * (1 - p * 0.85));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.arc(w / 2, h / 2, radius, 0, Math.PI * 2, true);
+    ctx.fillStyle = `rgba(4, 5, 8, ${Math.min(0.92, p * 0.92)})`;
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  if (transType === "triangle-left") {
+    const sweepX = w * (1 - p);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(sweepX, h / 2);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fillStyle = `rgba(15, 23, 42, ${Math.min(0.88, p * 0.88)})`;
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  if (transType === "glow") {
+    const glowGrad = ctx.createRadialGradient(w / 2, h / 2, w * 0.05, w / 2, h / 2, w * 0.65);
+    glowGrad.addColorStop(0, `rgba(255, 248, 220, ${Math.min(0.75, p * 0.75)})`);
+    glowGrad.addColorStop(1, "rgba(251, 191, 36, 0)");
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+
+  if (transType === "glitch") {
+    const slices = 7;
+    for (let i = 0; i < slices; i++) {
+      const sliceY = ((i + 0.5) / slices) * h;
+      const sliceH = Math.max(4, (h / slices) * 0.35);
+      const jitterX = Math.sin(nowMs * 0.04 + i * 1.9) * w * 0.08 * p;
+      ctx.fillStyle =
+        i % 2 === 0
+          ? `rgba(239, 68, 68, ${Math.min(0.45, p * 0.45)})`
+          : `rgba(56, 189, 248, ${Math.min(0.45, p * 0.45)})`;
+      ctx.fillRect(jitterX, sliceY, w, sliceH);
+    }
+    return;
+  }
+
+  if (transType === "film-burn") {
+    const burnGrad = ctx.createLinearGradient(0, h, w, 0);
+    burnGrad.addColorStop(0, `rgba(234, 88, 12, ${Math.min(0.82, p * 0.82)})`);
+    burnGrad.addColorStop(0.55, `rgba(251, 191, 36, ${Math.min(0.55, p * 0.55)})`);
+    burnGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = burnGrad;
+    ctx.fillRect(0, 0, w, h);
   }
 }
 
@@ -2225,6 +2323,8 @@ function drawEditorFrame(nowMs = performance.now()) {
   const posX = Number(document.getElementById("editorPosX")?.value || 0);
   const posY = Number(document.getElementById("editorPosY")?.value || 0);
   const rotDeg = Number(document.getElementById("editorRotation")?.value || 0);
+  const opacityAmt = Number(document.getElementById("editorOpacity")?.value || 100) / 100;
+  const blendMode = String(document.getElementById("editorBlendMode")?.value || "source-over");
   const vignetteAmt = Number(document.getElementById("editorVignette")?.value || 0) / 100;
 
   ctx.save();
@@ -2234,29 +2334,38 @@ function drawEditorFrame(nowMs = performance.now()) {
 
   if (video.readyState >= 2) {
     ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, opacityAmt));
+    ctx.globalCompositeOperation = blendMode;
     ctx.filter = buildEditorFilterCss();
 
     let extraScale = 1;
-    let slideOffset = 0;
+    let offsetX = 0;
+    let offsetY = 0;
 
     if (tFactor > 0 && (transType === "crossfade" || transType === "cross-dissolve")) {
-      ctx.globalAlpha = Math.max(0.12, 1 - tFactor * 0.88);
-    } else if (tFactor > 0 && (transType === "zoom_punch" || transType === "cross-zoom")) {
-      extraScale = 1 + tFactor * 0.22;
-    } else if (tFactor > 0 && (transType === "slide_left" || transType === "slide-left")) {
-      slideOffset = -canvas.width * tFactor * 0.35;
+      ctx.globalAlpha = Math.max(0.12, opacityAmt * (1 - tFactor * 0.88));
+    } else if (
+      tFactor > 0 &&
+      (transType === "zoom_punch" || transType === "cross-zoom" || transType === "push-in-zoom")
+    ) {
+      extraScale = 1 + tFactor * 0.25;
+    } else if (tFactor > 0 && (transType === "slide_left" || transType === "slide-left" || transType === "slide")) {
+      offsetX = -canvas.width * tFactor * 0.35;
+    } else if (tFactor > 0 && transType === "push") {
+      offsetX = canvas.width * tFactor * 0.45;
+    } else if (tFactor > 0 && transType === "pan-tilt-whip") {
+      offsetX = Math.cos(nowMs * 0.03) * canvas.width * tFactor * 0.14;
+      offsetY = Math.sin(nowMs * 0.035) * canvas.height * tFactor * 0.12;
+      extraScale = 1 + tFactor * 0.12;
     }
 
-    ctx.translate(canvas.width / 2 + posX + slideOffset, canvas.height / 2 + posY);
+    ctx.translate(canvas.width / 2 + posX + offsetX, canvas.height / 2 + posY + offsetY);
     ctx.rotate((rotDeg * Math.PI) / 180);
     ctx.scale(zoomScale * extraScale, zoomScale * extraScale);
     ctx.drawImage(video, -canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height);
     ctx.restore();
 
-    if (tFactor > 0 && (transType === "dip_black" || transType === "dip-to-black")) {
-      ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.95, tFactor * 0.95)})`;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
+    renderTransitionEffect(ctx, canvas, tFactor, transType, nowMs);
 
     if (vignetteAmt > 0) {
       const grad = ctx.createRadialGradient(
@@ -2537,6 +2646,10 @@ function applyClipToClipTransition() {
     clip.transition = { type, alignment, duration };
   }
 
+  document.querySelectorAll("[data-trans-preset]").forEach((chip) => {
+    chip.classList.toggle("active", chip.dataset.transPreset === type);
+  });
+
   const hiddenType = document.getElementById("editorTransitionType");
   const hiddenDur = document.getElementById("editorTransitionDur");
   if (hiddenType) hiddenType.value = type === "cut" ? "none" : type;
@@ -2545,6 +2658,56 @@ function applyClipToClipTransition() {
   renderMultiClipLanes();
   setNleStatusMessage(`Applied ${type} (${duration.toFixed(1)}s, ${alignment}).`);
 }
+
+// Lift / Gamma / Gain Color Wheel pointer interaction
+document.querySelectorAll(".nle-color-wheel[data-wheel]").forEach((wheelEl) => {
+  const wheelKey = wheelEl.dataset.wheel;
+  const dotEl =
+    wheelKey === "lift"
+      ? document.getElementById("wheelDotLift")
+      : wheelKey === "gamma"
+        ? document.getElementById("wheelDotGamma")
+        : document.getElementById("wheelDotGain");
+
+  const updateWheelFromEvent = (ev) => {
+    const rect = wheelEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = (ev.clientX - cx) / (rect.width / 2);
+    let dy = (ev.clientY - cy) / (rect.height / 2);
+    const dist = Math.hypot(dx, dy);
+    if (dist > 1) {
+      dx /= dist;
+      dy /= dist;
+    }
+    nleWheelOffsets[wheelKey] = { x: dx, y: dy };
+    if (dotEl) {
+      dotEl.style.left = `${50 + dx * 42}%`;
+      dotEl.style.top = `${50 + dy * 42}%`;
+    }
+  };
+
+  let draggingWheel = false;
+  wheelEl.addEventListener("pointerdown", (ev) => {
+    draggingWheel = true;
+    wheelEl.setPointerCapture(ev.pointerId);
+    updateWheelFromEvent(ev);
+  });
+  wheelEl.addEventListener("pointermove", (ev) => {
+    if (!draggingWheel) return;
+    updateWheelFromEvent(ev);
+  });
+  wheelEl.addEventListener("pointerup", () => {
+    draggingWheel = false;
+  });
+  wheelEl.addEventListener("dblclick", () => {
+    nleWheelOffsets[wheelKey] = { x: 0, y: 0 };
+    if (dotEl) {
+      dotEl.style.left = "50%";
+      dotEl.style.top = "50%";
+    }
+  });
+});
 
 async function renderEditedVideoBlob(onProgress) {
   const canvas = document.getElementById("editorPreviewCanvas");
@@ -2691,6 +2854,7 @@ document.querySelectorAll("[data-trans-preset]").forEach((chip) => {
     if (hidden) hidden.value = preset === "cut" ? "none" : preset;
     const sel = document.getElementById("nleTransitionTypeSelect");
     if (sel) sel.value = preset;
+    setNleStatusMessage(`Selected transition: ${preset}`);
   });
 });
 
@@ -2774,7 +2938,6 @@ document.getElementById("editorSourceFile")?.addEventListener("change", (e) => {
   };
 });
 
-// Media Pool preset drag support
 document.querySelectorAll("#editorMediaBinList .nle-media-card[draggable='true']").forEach((card) => {
   card.addEventListener("dragstart", (ev) => {
     nleDraggedClipId = null;
@@ -2789,7 +2952,6 @@ document.querySelectorAll("#editorMediaBinList .nle-media-card[draggable='true']
   });
 });
 
-// Track lane drag-and-drop & click-to-scrub
 document.querySelectorAll("#editorTimelineLanes .nle-lane").forEach((lane) => {
   lane.addEventListener("dragover", (ev) => {
     ev.preventDefault();
@@ -2979,13 +3141,26 @@ document.getElementById("editorResetGradeBtn")?.addEventListener("click", () => 
     editorContrast: "100",
     editorSaturation: "100",
     editorHueRotate: "0",
-    editorVignette: "0"
+    editorVignette: "0",
+    editorLiftMaster: "0",
+    editorGammaMaster: "0",
+    editorGainMaster: "0"
   };
   Object.entries(defaults).forEach(([id, val]) => {
     const el = document.getElementById(id);
     if (el) {
       el.value = val;
       el.dispatchEvent(new Event("input"));
+    }
+  });
+  ["lift", "gamma", "gain"].forEach((k) => {
+    nleWheelOffsets[k] = { x: 0, y: 0 };
+  });
+  ["wheelDotLift", "wheelDotGamma", "wheelDotGain"].forEach((id) => {
+    const dot = document.getElementById(id);
+    if (dot) {
+      dot.style.left = "50%";
+      dot.style.top = "50%";
     }
   });
 });
@@ -3000,6 +3175,7 @@ document.getElementById("editorResetGradeBtn")?.addEventListener("click", () => 
   "editorPosX",
   "editorPosY",
   "editorRotation",
+  "editorOpacity",
   "editorSpeed",
   "editorGain",
   "editorTransitionDur"
@@ -3015,6 +3191,7 @@ document.getElementById("editorResetGradeBtn")?.addEventListener("click", () => 
       ["editorPosX", "editorPosXVal"],
       ["editorPosY", "editorPosYVal"],
       ["editorRotation", "editorRotVal"],
+      ["editorOpacity", "editorOpacityVal"],
       ["editorSpeed", "editorSpeedVal"],
       ["editorGain", "editorGainVal"],
       ["editorTransitionDur", "editorTransDurVal"]
