@@ -50,7 +50,7 @@
         <div class="hero-banner">
           <div>
             <h1>MONTUNE Creator Studio & Cinema Feed</h1>
-            <p class="muted">Upload full videos up to 2 hours, vertical Pulse Shorts (< 90s), go live, or earn points for VIP.</p>
+            <p class="muted">Upload full videos up to 2 hours, vertical Pulse Shorts (less than 90s), go live, or earn points for VIP.</p>
           </div>
           <div class="hero-actions">
             <button type="button" id="heroGoLiveBtn" class="btn-live-pill">● Go Live Now</button>
@@ -65,7 +65,7 @@
         <div class="filter-bar">
           <button type="button" class="f-pill active" data-filter="all">All Releases</button>
           <button type="button" class="f-pill" data-filter="video">Cinema Videos</button>
-          <button type="button" class="f-pill" data-filter="short">Pulse Shorts (< 90s)</button>
+          <button type="button" class="f-pill" data-filter="short">Pulse Shorts (less than 90s)</button>
           <button type="button" class="f-pill" data-filter="music">Sonic Audio</button>
           <button type="button" class="f-pill" data-filter="liked">♥ Liked</button>
         </div>
@@ -313,9 +313,9 @@
         <input id="pubTitle" type="text" placeholder="Title" required />
         <textarea id="pubDesc" rows="2" placeholder="Description"></textarea>
         <select id="pubType">
-          <option value="auto">Auto-Detect (Short < 90s / Cinema)</option>
+          <option value="auto">Auto-Detect (Short less than 90s / Cinema)</option>
           <option value="video">Cinema Video</option>
-          <option value="short">Pulse Short (< 90s)</option>
+          <option value="short">Pulse Short (less than 90s)</option>
           <option value="music">Sonic Audio</option>
         </select>
         <input id="pubDuration" type="number" min="1" max="7200" value="30" required />
@@ -382,7 +382,7 @@
     </div>
   </div>
 
-  <!-- DaVinci Resolve / Premiere Pro NLE Workstation Modal -->
+  <!-- DaVinci Resolve / Premiere Pro / VS Code NLE Workstation Modal -->
   <div id="videoEditorModal" class="modal-overlay nle-modal-shell hidden">
     <div class="nle-workstation">
       <header class="nle-topbar">
@@ -414,14 +414,28 @@
             <span>Media Pool & FX Bin</span>
             <label class="nle-tbtn primary" style="padding:2px 8px;cursor:pointer;">
               + Import
-              <input type="file" id="editorSourceFile" accept="video/*" hidden />
+              <input type="file" id="editorSourceFile" accept="video/*" multiple hidden />
             </label>
           </div>
 
           <div class="nle-pane-body">
-            <div id="editorMediaBinItem" class="nle-media-card">
-              <strong id="editorBinFilename">No media imported</strong>
-              <span id="editorBinMeta" class="muted">Click + Import to load MP4 / MOV / WebM</span>
+            <div id="editorMediaBinList" style="display:flex;flex-direction:column;gap:6px;">
+              <div id="editorMediaBinItem" class="nle-media-card" draggable="true">
+                <strong id="editorBinFilename">No media imported</strong>
+                <span id="editorBinMeta" class="muted">Import MP4/MOV/WebM or drag clips to timeline</span>
+              </div>
+              <div class="nle-media-card" draggable="true" data-pool-preset="clip_a">
+                <strong>Scene A — Master Cut (15s)</strong>
+                <span class="muted">Drag onto V2 / V1 / A1 track</span>
+              </div>
+              <div class="nle-media-card" draggable="true" data-pool-preset="clip_b">
+                <strong>Scene B — B-Roll Sequence (20s)</strong>
+                <span class="muted">Drag onto V2 / V1 / A1 track</span>
+              </div>
+              <div class="nle-media-card" draggable="true" data-pool-preset="clip_c">
+                <strong>Scene C — Long Form Chapter (120s)</strong>
+                <span class="muted">Up to 2-hour sequence budget</span>
+              </div>
             </div>
 
             <div class="nle-control-title">Sequence Aspect & Raster</div>
@@ -431,15 +445,15 @@
               <option value="1:1">1:1 Square Social (1080×1080)</option>
             </select>
 
-            <div class="nle-control-title">Video Transitions</div>
+            <div class="nle-control-title">Clip-to-Clip Video Transitions</div>
             <div class="nle-fx-grid">
-              <button type="button" class="nle-fx-chip active" data-trans-preset="none">Cut (None)</button>
-              <button type="button" class="nle-fx-chip" data-trans-preset="crossfade">Cross Dissolve</button>
-              <button type="button" class="nle-fx-chip" data-trans-preset="dip_black">Dip to Black</button>
-              <button type="button" class="nle-fx-chip" data-trans-preset="zoom_punch">Zoom Punch</button>
-              <button type="button" class="nle-fx-chip" data-trans-preset="slide_left">Push Slide</button>
+              <button type="button" class="nle-fx-chip active" data-trans-preset="cut">Cut (None)</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="cross-dissolve">Cross Dissolve</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="dip-to-black">Dip to Black</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="cross-zoom">Zoom Punch</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="slide-left">Push Slide</button>
             </div>
-            <input type="hidden" id="editorTransitionType" value="none" />
+            <input type="hidden" id="editorTransitionType" value="cross-dissolve" />
 
             <div class="nle-slider-row">
               <span>Trans Dur</span>
@@ -476,6 +490,9 @@
           <div class="nle-monitor-stage">
             <div class="nle-canvas-wrap">
               <canvas id="editorPreviewCanvas" width="800" height="450"></canvas>
+              <video id="nlePreviewVideoA" class="nle-preview-layer" playsinline muted></video>
+              <video id="nlePreviewVideoB" class="nle-preview-layer" playsinline muted></video>
+              <div id="nleDipBlackOverlay" class="nle-dip-overlay"></div>
               <div id="editorSafeGuidesOverlay" class="nle-safe-guides"></div>
               <video id="editorSourceVideo" playsinline crossorigin="anonymous" hidden></video>
             </div>
@@ -615,9 +632,9 @@
               <div class="nle-control-title">Deliver & MONTUNE Release</div>
               <input type="text" id="editorPubTitle" class="nle-input-dark" placeholder="Release Title (Required)" />
               <select id="editorPubType" class="nle-select-dark">
-                <option value="auto">Auto-Detect (Short <90s / Cinema)</option>
+                <option value="auto">Auto-Detect (Short less than 90s / Cinema)</option>
                 <option value="video">Cinema Long-Form Video</option>
-                <option value="short">Pulse Short (< 90s)</option>
+                <option value="short">Pulse Short (less than 90s)</option>
               </select>
               <textarea id="editorPubDesc" rows="2" class="nle-input-dark" placeholder="Production notes & description..."></textarea>
             </div>
@@ -625,17 +642,58 @@
         </aside>
       </div>
 
-      <!-- Bottom: Multi-Track Magnetic Timeline -->
+      <!-- Bottom: 2-Hour Multi-Clip Timeline with Drag-and-Drop, Merge & Clip-to-Clip Transitions -->
       <section class="nle-timeline">
         <div class="nle-tl-toolbar">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <strong style="color:#fbbf24;">TIMELINE</strong>
-            <span>In: <input type="number" id="editorTrimStart" value="0" min="0" step="0.1" class="nle-input-dark" style="width:64px;display:inline-block;padding:2px 5px;" />s</span>
-            <span>Out: <input type="number" id="editorTrimEnd" value="30" min="0.1" step="0.1" class="nle-input-dark" style="width:64px;display:inline-block;padding:2px 5px;" />s</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="color:#fbbf24;">TIMELINE (UP TO 2 HRS)</strong>
+            <button type="button" id="nleAddClipBtn" class="nle-tbtn primary">+ Add Clip</button>
+            <button type="button" id="nleMergeClipsBtn" class="nle-tbtn">Merge Selected</button>
+            <button type="button" id="nleDeleteClipBtn" class="nle-tbtn">Remove</button>
+            <span>In: <input type="number" id="editorTrimStart" value="0" min="0" max="7200" step="0.1" class="nle-input-dark" style="width:60px;display:inline-block;padding:2px 5px;" />s</span>
+            <span>Out: <input type="number" id="editorTrimEnd" value="30" min="0.1" max="7200" step="0.1" class="nle-input-dark" style="width:60px;display:inline-block;padding:2px 5px;" />s</span>
+            <label style="display:inline-flex;align-items:center;gap:4px;">
+              <span>Zoom</span>
+              <input type="range" id="nleZoomSlider" min="4" max="60" value="14" step="1" style="width:68px;" />
+            </label>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <span class="muted">Shortcuts: Space (Play), I (In), O (Out), B (Razor), ←/→ (Frame)</span>
+
+          <div class="nle-budget-box">
+            <span id="nleTimecodeReadout">TC 00:00:00:00 / MAX 02:00:00:00</span>
+            <div class="nle-budget-bar" title="2-Hour (7200s) Timeline Capacity">
+              <div id="nleBudgetFill" class="nle-budget-fill"></div>
+            </div>
+            <span id="nleBudgetPct">0.0%</span>
           </div>
+        </div>
+
+        <!-- Clip-to-Clip Transition Control Strip (DaVinci + Premiere Style) -->
+        <div class="nle-transition-bar">
+          <strong style="color:#e2e8f0;">Clip-to-Clip FX:</strong>
+          <label>
+            Effect
+            <select id="nleTransitionTypeSelect" class="nle-select-dark" style="width:auto;padding:2px 6px;">
+              <option value="cross-dissolve">Cross Dissolve</option>
+              <option value="dip-to-black">Dip to Black</option>
+              <option value="cross-zoom">Cross Zoom</option>
+              <option value="slide-left">Slide Left (Push)</option>
+              <option value="cut">Straight Cut</option>
+            </select>
+          </label>
+          <label>
+            Alignment
+            <select id="nleTransitionAlignSelect" class="nle-select-dark" style="width:auto;padding:2px 6px;">
+              <option value="centered">Centered on Cut</option>
+              <option value="start-on-cut">Start on Cut</option>
+              <option value="end-on-cut">End on Cut</option>
+            </select>
+          </label>
+          <label>
+            Dur (s)
+            <input type="number" id="nleTransitionDurInput" min="0.1" max="5" step="0.1" value="1.0" class="nle-input-dark" style="width:56px;padding:2px 5px;" />
+          </label>
+          <button type="button" id="nleApplyTransitionBtn" class="nle-tbtn">Apply Transition</button>
+          <span id="nleStatusMsg" style="color:#7dd3fc;"></span>
         </div>
 
         <div class="nle-tl-body">
@@ -647,7 +705,7 @@
             </div>
             <div class="nle-track-hdr">
               <span><span class="nle-track-tag v1">V1</span> VIDEO</span>
-              <span style="font-size:10px;color:#64748b;">LOCK</span>
+              <span style="font-size:10px;color:#64748b;">DRAG/MERGE</span>
             </div>
             <div class="nle-track-hdr">
               <span><span class="nle-track-tag a1">A1</span> AUDIO</span>
@@ -657,14 +715,14 @@
 
           <div class="nle-track-lanes" id="editorTimelineLanes">
             <div id="editorTimeRuler" class="nle-time-ruler" title="Click anywhere on ruler to scrub playhead"></div>
-            <div class="nle-lane">
-              <div id="editorV2ClipBar" class="nle-clip-bar v2-clip">V2 Title / Graphic Overlay Track</div>
+            <div class="nle-lane" data-track="V2">
+              <div id="editorV2ClipBar" class="nle-clip-bar v2-clip" draggable="true">V2 Title / Graphic Overlay Track</div>
             </div>
-            <div class="nle-lane">
-              <div id="editorV1ClipBar" class="nle-clip-bar v1-clip">V1 Master Video Clip (0.0s → 30.0s)</div>
+            <div class="nle-lane" data-track="V1">
+              <div id="editorV1ClipBar" class="nle-clip-bar v1-clip" draggable="true">V1 Master Video Clip (0.0s → 30.0s)</div>
             </div>
-            <div class="nle-lane">
-              <div id="editorA1ClipBar" class="nle-clip-bar a1-clip">A1 Stereo PCM Audio Track • 48kHz</div>
+            <div class="nle-lane" data-track="A1">
+              <div id="editorA1ClipBar" class="nle-clip-bar a1-clip" draggable="true">A1 Stereo PCM Audio Track • 48kHz</div>
             </div>
             <div id="editorPlayheadLine" class="nle-playhead"></div>
           </div>
