@@ -1526,3 +1526,47 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* MONTUNE Studio vNext — polished responsive editor additions */
+.nle-export-note {
+  color: var(--text-secondary, #94a3b8);
+  font-size: 10px;
+  line-height: 1.5;
+  margin: 6px 0 10px;
+  padding: 8px 9px;
+  border: 1px solid var(--nle-border);
+  border-radius: 8px;
+  background: rgba(55,148,255,.07);
+}
+#editorTitleSizeVal { color: #fbbf24; }
+#editorSubtitleOverlay { margin-top: 7px; }
+#nleSaveProjectBtn, #nleLoadProjectBtn { border-color: rgba(56,189,248,.35); }
+#nleSaveProjectBtn:hover, #nleLoadProjectBtn:hover { background: rgba(56,189,248,.13); }
+.nle-top-actions { flex-wrap: wrap; }
+.nle-workstation { max-height: 96vh; overflow: auto; }
+.nle-pane-body { scrollbar-width: thin; }
+.nle-input-dark:focus, .nle-select-dark:focus {
+  outline: 1px solid #3794ff;
+  border-color: #3794ff;
+}
+@media (max-width: 980px) {
+  .nle-deck { grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.2fr); }
+  .nle-deck > .nle-pane:last-child { grid-column: 1 / -1; }
+  .nle-topbar { align-items: flex-start; flex-wrap: wrap; }
+  .nle-top-actions { justify-content: flex-start; }
+}
+@media (max-width: 680px) {
+  .top-header { height: auto; min-height: 64px; padding: 10px 12px; flex-wrap: wrap; }
+  .search-wrap { order: 3; max-width: none; flex-basis: 100%; }
+  .header-actions { gap: 6px; }
+  .main-stage { padding: 12px; }
+  .nav-rail { width: 64px; }
+  .rail-btn { width: 54px; font-size: 10px; }
+  .nle-modal-shell { padding: 0 !important; }
+  .nle-workstation { width: 100%; height: 100%; max-height: 100vh; border-radius: 0; }
+  .nle-deck { display: flex; flex-direction: column; }
+  .nle-pane { max-height: 45vh; }
+  .nle-monitor-pane { min-height: 260px; }
+  .nle-timeline { overflow-x: auto; }
+  .nle-tl-toolbar { min-width: 760px; }
+}

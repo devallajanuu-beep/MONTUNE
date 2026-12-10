@@ -56,7 +56,7 @@ let montuneAudioCtx = null;
 let googleTokenClient = null;
 let activeGoogleStatusEl = null;
 
-// DaVinci / Premiere / Photoshop-style NLE Workstation state
+// MONTUNE NLE Workstation state
 let editorRafId = null;
 let editorAudioCtx = null;
 let editorAudioSource = null;
@@ -66,6 +66,8 @@ let editorAnalyserNode = null;
 let editorObjectUrl = "";
 let editorV2Enabled = true;
 let editorA1Muted = false;
+let nleWipeEnabled = false;
+let nleTimelineSnapshot = null;
 
 // Lift / Gamma / Gain wheel offsets (-1..1)
 const nleWheelOffsets = {
@@ -721,7 +723,7 @@ function renderPulse() {
   const viewport = document.getElementById("pulseViewport");
   const shorts = mediaList.filter((m) => m.type === "short");
   if (!shorts.length) {
-    viewport.innerHTML = '<p class="muted">No Pulse Shorts (&lt; 90s) published yet.</p>';
+    viewport.innerHTML = '<p class="muted">No Pulse Shorts (less than 90s) published yet.</p>';
     return;
   }
   if (pulseIdx >= shorts.length) pulseIdx = 0;
@@ -1884,7 +1886,7 @@ document.getElementById("completeTaskEarnBtn")?.addEventListener("click", handle
 document.getElementById("exchangeVipBtn")?.addEventListener("click", handleExchangeVip);
 
 // ============================================================================
-// DAVINCI RESOLVE / PREMIERE PRO / PHOTOSHOP / 2-HOUR MULTI-CLIP NLE ENGINE
+// MONTUNE NLE & 2-HOUR MULTI-CLIP SEQUENCE ENGINE
 // ============================================================================
 function setNleStatusMessage(msg) {
   const el = document.getElementById("nleStatusMsg");
@@ -1924,6 +1926,14 @@ function getPrimarySelectedClip() {
   return nleClips[0] || null;
 }
 
+function syncClipEditorInputs(clip) {
+  const titleInp = document.getElementById("nleEditClipTitleInput");
+  const durInp = document.getElementById("nleEditClipDurationInput");
+  if (!clip) return;
+  if (titleInp) titleInp.value = clip.title || "";
+  if (durInp) durInp.value = String(Number(clip.durationSec || 10).toFixed(1));
+}
+
 function syncTransitionControlsToClip(clip) {
   if (!clip) return;
   const tr = clip.transition || { type: "cross-dissolve", alignment: "centered", duration: 1.0 };
@@ -1933,6 +1943,7 @@ function syncTransitionControlsToClip(clip) {
   if (typeSel) typeSel.value = tr.type || "cross-dissolve";
   if (alignSel) alignSel.value = tr.alignment || "centered";
   if (durInp) durInp.value = String(tr.duration ?? 1.0);
+  syncClipEditorInputs(clip);
 }
 
 function inferResourceKind(file) {
@@ -2059,6 +2070,7 @@ function ingestImportedFiles(files) {
       }
       if (trimStartEl) trimStartEl.value = "0";
       if (trimEndEl) trimEndEl.value = String(getTimelineTotalDuration());
+      syncClipEditorInputs(getPrimarySelectedClip());
       renderResourceSheetRows();
       renderMultiClipLanes();
       buildTimelineRulerTicks(getTimelineTotalDuration());
@@ -2474,7 +2486,6 @@ function drawEditorFrame(nowMs = performance.now()) {
   const blendMode = String(document.getElementById("editorBlendMode")?.value || "source-over");
   const vignetteAmt = Number(document.getElementById("editorVignette")?.value || 0) / 100;
 
-  // Animation & VFX parameters
   const motionPreset = String(document.getElementById("animMotionPreset")?.value || "none");
   const animAmp = Number(document.getElementById("animAmplitude")?.value || 35) / 100;
   const animRate = Number(document.getElementById("animSpeed")?.value || 1);
@@ -2615,6 +2626,24 @@ function drawEditorFrame(nowMs = performance.now()) {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
 
+    if (nleWipeEnabled) {
+      const splitX = Math.round(canvas.width * 0.5);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(splitX, 0, canvas.width - splitX, canvas.height);
+      ctx.clip();
+      ctx.filter = "none";
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(splitX, 0);
+      ctx.lineTo(splitX, canvas.height);
+      ctx.stroke();
+    }
+
     renderRgbParadeScope(ctx, canvas.width, canvas.height);
   } else {
     ctx.fillStyle = "#64748b";
@@ -2634,15 +2663,33 @@ function drawEditorFrame(nowMs = performance.now()) {
     const boxH = 42;
     const boxY = pos === "top" ? 28 : pos === "center" ? (canvas.height - boxH) / 2 : canvas.height - 68;
 
+    const titleSize = Number(document.getElementById("editorTitleSize")?.value || 32);
+    const titleWeight = String(document.getElementById("editorTitleWeight")?.value || "700");
+    const titleFont = String(document.getElementById("editorTitleFont")?.value || "Inter, sans-serif");
+    const titleShadow = document.getElementById("editorTitleShadow")?.checked !== false;
+    const titleBoxH = Math.max(54, titleSize * 1.8);
+    const titleBoxY = pos === "top" ? 28 : pos === "center" ? (canvas.height - titleBoxH) / 2 : canvas.height - titleBoxH - 28;
     ctx.fillStyle = "rgba(10, 14, 23, 0.84)";
-    ctx.fillRect(28, boxY, canvas.width - 56, boxH);
+    ctx.fillRect(28, titleBoxY, canvas.width - 56, titleBoxH);
     ctx.fillStyle = accent;
-    ctx.fillRect(28, boxY, 5, boxH);
-
+    ctx.fillRect(28, titleBoxY, 5, titleBoxH);
     ctx.fillStyle = "#f8fafc";
-    ctx.font = "700 16px Inter, sans-serif";
+    ctx.font = `${titleWeight} ${titleSize}px ${titleFont}`;
     ctx.textAlign = "left";
-    ctx.fillText(overlayText, 44, boxY + 26);
+    if (titleShadow) { ctx.shadowColor = "rgba(0,0,0,.75)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2; }
+    ctx.fillText(overlayText, 44, titleBoxY + titleSize * 1.18, canvas.width - 90);
+    ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+    const subtitle = String(document.getElementById("editorSubtitleOverlay")?.value || "").trim();
+    if (subtitle) {
+      const subSize = Math.max(18, Math.round(titleSize * 0.62));
+      ctx.font = `600 ${subSize}px ${titleFont}`;
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(0,0,0,.72)";
+      ctx.fillRect(canvas.width * .08, canvas.height - subSize * 2.5, canvas.width * .84, subSize * 1.8);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(subtitle, canvas.width / 2, canvas.height - subSize * 1.25, canvas.width * .8);
+    }
   }
 
   ctx.restore();
@@ -2725,6 +2772,7 @@ function openMontuneEditor() {
   modal.classList.remove("hidden");
   applyEditorAspectSize();
   bindResourceSheetDragRows();
+  syncTransitionControlsToClip(getPrimarySelectedClip());
   renderMultiClipLanes();
   buildTimelineRulerTicks(getTimelineTotalDuration());
   nleLastTickMs = performance.now();
@@ -2779,7 +2827,7 @@ function addClipToTimeline(opts = {}) {
     durationSec,
     sourceDurationSec: opts.sourceDurationSec || durationSec,
     src: opts.src || editorObjectUrl || "",
-    transition: { type: "cross-dissolve", alignment: "centered", duration: 1.0 }
+    transition: opts.transition || { type: "cross-dissolve", alignment: "centered", duration: 1.0 }
   };
 
   nleClips.push(newClip);
@@ -2862,6 +2910,7 @@ function deleteSelectedClips() {
     nleSelectedClipIds = [nleClips[0].id];
   }
   affectedTracks.forEach((tr) => repackClipsOnTrack(tr));
+  syncTransitionControlsToClip(getPrimarySelectedClip());
   renderMultiClipLanes();
   buildTimelineRulerTicks(getTimelineTotalDuration());
   setNleStatusMessage("Removed selected clip(s).");
@@ -2969,7 +3018,14 @@ async function renderEditedVideoBlob(onProgress) {
     throw new Error("Timeline Out point must be greater than In point.");
   }
 
-  const canvasStream = canvas.captureStream(30);
+  const originalCanvasSize = { width: canvas.width, height: canvas.height };
+  const renderSize = String(document.getElementById("nleExportResolution")?.value || "1280x720").split("x").map(Number);
+  const exportFps = Math.max(1, Math.min(60, Number(document.getElementById("nleExportFps")?.value || 30)));
+  if (renderSize.length === 2 && renderSize.every((n) => Number.isFinite(n) && n > 0)) {
+    canvas.width = renderSize[0];
+    canvas.height = renderSize[1];
+  }
+  const canvasStream = canvas.captureStream(exportFps);
   const combinedTracks = [...canvasStream.getVideoTracks()];
 
   if (editorAudioCtx && editorGainNode) {
@@ -3024,10 +3080,14 @@ async function renderEditedVideoBlob(onProgress) {
 
     recorder.onerror = () => {
       finishRecording();
+      canvas.width = originalCanvasSize.width;
+      canvas.height = originalCanvasSize.height;
       reject(new Error("Failed to render timeline in browser."));
     };
 
     recorder.onstop = () => {
+      canvas.width = originalCanvasSize.width;
+      canvas.height = originalCanvasSize.height;
       const blob = new Blob(chunks, { type: mimeType || "video/webm" });
       if (!blob.size) {
         reject(new Error("Rendered video file is empty."));
@@ -3118,6 +3178,64 @@ document.querySelectorAll("[data-lut-preset]").forEach((chip) => {
   });
 });
 
+document.getElementById("nleSaveClipEditBtn")?.addEventListener("click", () => {
+  const clip = getPrimarySelectedClip();
+  if (!clip) return;
+  const titleVal = String(document.getElementById("nleEditClipTitleInput")?.value || "").trim();
+  const durVal = Number(document.getElementById("nleEditClipDurationInput")?.value || clip.durationSec);
+  if (titleVal) clip.title = titleVal;
+  if (Number.isFinite(durVal) && durVal >= 0.5) {
+    clip.durationSec = Math.min(MAX_TIMELINE_SECONDS, durVal);
+  }
+  repackClipsOnTrack(clip.track);
+  renderMultiClipLanes();
+  buildTimelineRulerTicks(getTimelineTotalDuration());
+  setNleStatusMessage(`Updated clip "${clip.title}" (${clip.durationSec.toFixed(1)}s).`);
+});
+
+document.getElementById("nleNudgeLeftBtn")?.addEventListener("click", () => {
+  const clip = getPrimarySelectedClip();
+  if (!clip) return;
+  clip.startSec = Math.max(0, Number((clip.startSec - 1).toFixed(2)));
+  repackClipsOnTrack(clip.track);
+  renderMultiClipLanes();
+  setNleStatusMessage(`Nudged "${clip.title}" left to ${clip.startSec.toFixed(1)}s.`);
+});
+
+document.getElementById("nleNudgeRightBtn")?.addEventListener("click", () => {
+  const clip = getPrimarySelectedClip();
+  if (!clip) return;
+  clip.startSec = Math.min(MAX_TIMELINE_SECONDS - clip.durationSec, Number((clip.startSec + 1).toFixed(2)));
+  repackClipsOnTrack(clip.track);
+  renderMultiClipLanes();
+  setNleStatusMessage(`Nudged "${clip.title}" right to ${clip.startSec.toFixed(1)}s.`);
+});
+
+document.getElementById("nleDuplicateClipBtn")?.addEventListener("click", () => {
+  const clip = getPrimarySelectedClip();
+  if (!clip) return;
+  addClipToTimeline({
+    title: `${clip.title} Copy`,
+    track: clip.track,
+    durationSec: clip.durationSec,
+    sourceDurationSec: clip.sourceDurationSec,
+    src: clip.src || editorObjectUrl || "",
+    transition: { ...(clip.transition || { type: "cross-dissolve", alignment: "centered", duration: 1.0 }) }
+  });
+});
+
+function setSequenceAspectPreset(ratio) {
+  const aspectSel = document.getElementById("editorAspectRatio");
+  if (aspectSel) {
+    aspectSel.value = ratio;
+    aspectSel.dispatchEvent(new Event("change"));
+  }
+  setNleStatusMessage(`Sequence reframed to ${ratio}.`);
+}
+
+document.getElementById("nleReframe9x16Btn")?.addEventListener("click", () => setSequenceAspectPreset("9:16"));
+document.getElementById("nleReframe16x9Btn")?.addEventListener("click", () => setSequenceAspectPreset("16:9"));
+
 document.getElementById("editorFitMonitorBtn")?.addEventListener("click", () => {
   const zoomEl = document.getElementById("editorZoomScale");
   const posXEl = document.getElementById("editorPosX");
@@ -3201,6 +3319,7 @@ document.querySelectorAll("#editorTimelineLanes .nle-lane").forEach((lane) => {
         repackClipsOnTrack(laneTrack);
         if (oldTrack !== laneTrack) repackClipsOnTrack(oldTrack);
         nleSelectedClipIds = [clip.id];
+        syncTransitionControlsToClip(clip);
         renderMultiClipLanes();
         buildTimelineRulerTicks(getTimelineTotalDuration());
         setNleStatusMessage(`Moved "${clip.title}" to ${laneTrack} at ${clip.startSec.toFixed(1)}s.`);
@@ -3249,18 +3368,36 @@ document.getElementById("nleToolRippleBtn")?.addEventListener("click", (e) => {
   setNleStatusMessage("Ripple repacked tracks cleanly.");
 });
 
-document.getElementById("nleAutoBeatMarkerBtn")?.addEventListener("click", () => {
-  setNleStatusMessage(`Pulse marker dropped at ${nlePlayheadSec.toFixed(2)}s.`);
+document.getElementById("nleScanBeatsBtn")?.addEventListener("click", () => {
+  setNleStatusMessage(`Marker placed at ${nlePlayheadSec.toFixed(2)}s.`);
 });
 
-document.getElementById("nleSaveRecipeBtn")?.addEventListener("click", () => {
-  const recipe = {
-    aspect: document.getElementById("editorAspectRatio")?.value,
-    lut: document.getElementById("editorLutPreset")?.value,
-    blend: document.getElementById("editorBlendMode")?.value,
-    motion: document.getElementById("animMotionPreset")?.value
+document.getElementById("nleToggleWipeBtn")?.addEventListener("click", () => {
+  nleWipeEnabled = !nleWipeEnabled;
+  setNleStatusMessage(nleWipeEnabled ? "Split A/B monitor wipe active." : "Split A/B monitor wipe off.");
+});
+
+document.getElementById("nleSaveSnapBtn")?.addEventListener("click", () => {
+  nleTimelineSnapshot = {
+    clips: JSON.parse(JSON.stringify(nleClips)),
+    selectedIds: [...nleSelectedClipIds],
+    playheadSec: nlePlayheadSec
   };
-  setNleStatusMessage(`Saved look recipe (${recipe.lut} / ${recipe.blend}).`);
+  setNleStatusMessage("Saved sequence snapshot.");
+});
+
+document.getElementById("nleRestoreSnapBtn")?.addEventListener("click", () => {
+  if (!nleTimelineSnapshot) {
+    setNleStatusMessage("No saved snapshot yet.");
+    return;
+  }
+  nleClips = JSON.parse(JSON.stringify(nleTimelineSnapshot.clips));
+  nleSelectedClipIds = [...nleTimelineSnapshot.selectedIds];
+  nlePlayheadSec = nleTimelineSnapshot.playheadSec;
+  syncTransitionControlsToClip(getPrimarySelectedClip());
+  renderMultiClipLanes();
+  buildTimelineRulerTicks(getTimelineTotalDuration());
+  setNleStatusMessage("Restored sequence snapshot.");
 });
 
 document.getElementById("nleAddClipBtn")?.addEventListener("click", () => {
@@ -3370,6 +3507,7 @@ document.getElementById("editorSplitBtn")?.addEventListener("click", () => {
     nleClips.push(rightClip);
     repackClipsOnTrack(targetClip.track);
     nleSelectedClipIds = [rightClip.id];
+    syncTransitionControlsToClip(rightClip);
     renderMultiClipLanes();
     setNleStatusMessage(`Razor cut split "${targetClip.title}" at ${splitPoint.toFixed(1)}s.`);
   } else if (trimStartEl && splitPoint > 0) {
@@ -3799,4 +3937,134 @@ applyThemeMode(savedTheme);
       await fetchLiveStreams();
     }
   }, 4000);
+})();
+
+/* MONTUNE Studio project portability + editor quality-of-life upgrades */
+(() => {
+  const PROJECT_VERSION = 1;
+  const projectControls = [
+    "editorAspectRatio","editorTransitionType","editorTransitionDur","editorLutPreset",
+    "editorZoomScale","editorPosX","editorPosY","editorRotation","editorOpacity","editorBlendMode","editorSpeed",
+    "editorMaskShape","editorMaskFeather","editorTitleOverlay","editorTitlePosition","editorTitleColor",
+    "editorTitleSize","editorTitleWeight","editorTitleFont","editorTitleShadow","editorSubtitleOverlay",
+    "vfxChromatic","vfxGrain","vfxGlow","vfxScanlines","animMotionPreset","animEasingCurve","animAmplitude","animSpeed",
+    "editorBrightness","editorContrast","editorSaturation","editorHueRotate","editorVignette",
+    "editorGain","editorAudioEqPreset","editorTrimStart","editorTrimEnd","nleExportResolution","nleExportFps",
+    "editorPubTitle","editorPubType","editorPubDesc"
+  ];
+  const getValue = (el) => el.type === "checkbox" ? el.checked : el.value;
+  const setValue = (el, value) => {
+    if (el.type === "checkbox") el.checked = Boolean(value);
+    else el.value = String(value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  function captureProject() {
+    const controls = {};
+    projectControls.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) controls[id] = getValue(el);
+    });
+    return {
+      app: "MONTUNE Studio",
+      format: "montune-project",
+      version: PROJECT_VERSION,
+      savedAt: new Date().toISOString(),
+      controls,
+      sequence: Array.isArray(nleClips) ? nleClips.map((clip) => ({
+        id: clip.id, title: clip.title, track: clip.track,
+        startSec: clip.startSec, durationSec: clip.durationSec,
+        sourceDurationSec: clip.sourceDurationSec,
+        transition: clip.transition || null,
+        sourceRequired: Boolean(clip.src)
+      })) : [],
+      note: "Project files preserve edit settings and timeline metadata. Re-import original media after opening the project; media files are not embedded."
+    };
+  }
+  function saveProject() {
+    const data = captureProject();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `MONTUNE-${new Date().toISOString().slice(0,10)}.montune`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    const status = document.getElementById("editorStatus");
+    if (status) status.textContent = "Project file saved";
+  }
+  async function loadProject(file) {
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (data.format !== "montune-project" || !data.controls || typeof data.controls !== "object") {
+        throw new Error("This is not a valid MONTUNE project file.");
+      }
+      Object.entries(data.controls).forEach(([id, value]) => {
+        const el = document.getElementById(id);
+        if (el && (typeof value === "string" || typeof value === "number" || typeof value === "boolean")) {
+          setValue(el, value);
+        }
+      });
+      const status = document.getElementById("editorStatus");
+      if (status) status.textContent = "Project settings loaded — re-import source media";
+      const note = document.getElementById("editorError");
+      if (note) note.textContent = "Re-import original video/audio assets to reconnect media.";
+      if (typeof setNleStatusMessage === "function") setNleStatusMessage("Project settings restored. Re-import your source media to continue.", "info");
+    } catch (error) {
+      const status = document.getElementById("editorError");
+      if (status) status.textContent = error.message || "Could not open project.";
+    }
+  }
+  document.getElementById("nleSaveProjectBtn")?.addEventListener("click", saveProject);
+  const projectInput = document.getElementById("nleProjectFileInput");
+  document.getElementById("nleLoadProjectBtn")?.addEventListener("click", () => projectInput?.click());
+  projectInput?.addEventListener("change", (event) => {
+    loadProject(event.target.files?.[0]);
+    event.target.value = "";
+  });
+
+  // Keep a local recovery snapshot of the editor's parameter values.
+  const restoreKey = "montune_studio_recovery_v1";
+  projectControls.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("input", () => {
+      try {
+        const snapshot = {};
+        projectControls.forEach((key) => {
+          const node = document.getElementById(key);
+          if (node) snapshot[key] = getValue(node);
+        });
+        localStorage.setItem(restoreKey, JSON.stringify(snapshot));
+      } catch (_) {}
+    });
+  });
+  try {
+    const snapshot = JSON.parse(localStorage.getItem(restoreKey) || "null");
+    if (snapshot && typeof snapshot === "object") {
+      Object.entries(snapshot).forEach(([id, value]) => {
+        const el = document.getElementById(id);
+        if (el && (typeof value === "string" || typeof value === "number" || typeof value === "boolean")) {
+          setValue(el, value);
+        }
+      });
+    }
+  } catch (_) {}
+
+  document.getElementById("editorTitleSize")?.addEventListener("input", (event) => {
+    const out = document.getElementById("editorTitleSizeVal");
+    if (out) out.textContent = event.target.value;
+  });
+  // Shortcuts are scoped to the open editor and never hijack typing.
+  document.addEventListener("keydown", (event) => {
+    const modal = document.getElementById("videoEditorModal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    if (/INPUT|TEXTAREA|SELECT/.test(event.target?.tagName || "")) return;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault(); saveProject();
+    }
+    if (event.key.toLowerCase() === "i") document.getElementById("editorSourceFile")?.click();
+    if (event.key.toLowerCase() === "p") document.getElementById("editorPlayToggleBtn")?.click();
+  });
 })();

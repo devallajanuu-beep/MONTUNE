@@ -402,6 +402,9 @@
         <div class="nle-top-actions">
           <span id="editorStatus" style="font-size:11px;color:#fbbf24;"></span>
           <span id="editorError" style="font-size:11px;color:#f87171;"></span>
+          <button type="button" id="nleSaveProjectBtn" class="nle-tbtn">💾 Save Project</button>
+          <button type="button" id="nleLoadProjectBtn" class="nle-tbtn">↥ Load Project</button>
+          <input type="file" id="nleProjectFileInput" accept=".montune,.json,application/json" hidden />
           <button type="button" id="editorDownloadBtn" class="nle-tbtn">⬇ Export WebM</button>
           <button type="button" id="editorRenderAndUploadBtn" class="nle-tbtn primary">▲ Render &amp; Publish</button>
           <button type="button" class="nle-tbtn" onclick="closeMontuneEditor()" title="Close Edit Mode">✕</button>
@@ -630,6 +633,28 @@
                 </select>
                 <input type="color" id="editorTitleColor" value="#fbbf24" class="nle-input-dark" style="height:28px;padding:2px;" />
               </div>
+              <div class="nle-slider-row">
+                <span>Text Size</span>
+                <input type="range" id="editorTitleSize" min="16" max="84" value="32" />
+                <span class="nle-num-val"><span id="editorTitleSizeVal">32</span>px</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Text Weight</span>
+                <select id="editorTitleWeight" class="nle-select-dark">
+                  <option value="600">Semibold</option><option value="700" selected>Bold</option><option value="800">Extra Bold</option><option value="900">Black</option>
+                </select>
+                <span class="nle-num-val">TYPE</span>
+              </div>
+              <input type="text" id="editorSubtitleOverlay" class="nle-input-dark" placeholder="Subtitle / caption line..." />
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                <select id="editorTitleFont" class="nle-select-dark">
+                  <option value="Inter, sans-serif">Modern Sans</option>
+                  <option value="Georgia, serif">Editorial Serif</option>
+                  <option value="Arial, sans-serif">Classic Sans</option>
+                  <option value="monospace">Mono</option>
+                </select>
+                <label style="display:flex;align-items:center;gap:6px;font-size:11px;"><input type="checkbox" id="editorTitleShadow" checked /> Shadow</label>
+              </div>
             </div>
 
             <!-- VFX Panel -->
@@ -777,6 +802,22 @@
             <!-- Deliver Panel -->
             <div id="insp-panel-deliver" class="nle-control-group hidden">
               <div class="nle-control-title">Deliver &amp; MONTUNE Release</div>
+              <div class="nle-control-title">Render Quality</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                <select id="nleExportResolution" class="nle-select-dark">
+                  <option value="1280x720">HD 720p</option>
+                  <option value="1920x1080" selected>Full HD 1080p</option>
+                  <option value="2560x1440">QHD 1440p</option>
+                  <option value="3840x2160">4K UHD (high memory)</option>
+                </select>
+                <select id="nleExportFps" class="nle-select-dark">
+                  <option value="24">24 fps Cinema</option>
+                  <option value="25">25 fps PAL</option>
+                  <option value="30" selected>30 fps</option>
+                  <option value="60">60 fps Smooth</option>
+                </select>
+              </div>
+              <p class="nle-export-note">Browser export: WebM. For professional ProRes / DNxHR / H.264 delivery, connect a server-side FFmpeg render service.</p>
               <input type="text" id="editorPubTitle" class="nle-input-dark" placeholder="Release Title (Required)" />
               <select id="editorPubType" class="nle-select-dark">
                 <option value="auto">Auto-Detect (Short less than 90s / Cinema)</option>
