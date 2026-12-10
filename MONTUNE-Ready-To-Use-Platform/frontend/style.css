@@ -12,6 +12,17 @@
   --accent-emerald: #10b981;
   --radius-md: 12px;
   --radius-lg: 18px;
+
+  --nle-bg: #0e1117;
+  --nle-panel: #141821;
+  --nle-panel-alt: #181e2a;
+  --nle-border: #232936;
+  --nle-accent: #3794ff;
+  --nle-accent-soft: rgba(55, 148, 255, 0.14);
+  --nle-gold: #f59e0b;
+  --nle-gold-bright: #fbbf24;
+  --nle-selected: #ffb703;
+  --nle-fx: #a855f7;
 }
 
 :root[data-theme="bright"] {
@@ -33,6 +44,7 @@ body {
   background: var(--bg-canvas);
   color: var(--text-primary);
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
 }
 
 .hidden {
@@ -42,6 +54,12 @@ body {
 .muted {
   color: var(--text-secondary);
   font-size: 13px;
+}
+
+.locked-blur {
+  filter: blur(5px);
+  pointer-events: none;
+  user-select: none;
 }
 
 /* Top Bar */
@@ -57,6 +75,7 @@ body {
   padding: 0 20px;
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(12px);
 }
 
 .brand-mark {
@@ -92,10 +111,15 @@ body {
   outline: none;
 }
 
+.search-wrap input:focus {
+  border-color: var(--accent-gold);
+}
+
 .header-actions {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .account-pill {
@@ -124,6 +148,7 @@ body {
   font-weight: 800;
   font-size: 12px;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .avatar-circle img {
@@ -166,6 +191,11 @@ body {
   cursor: pointer;
 }
 
+.rail-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 .rail-btn.active {
   background: rgba(245, 158, 11, 0.14);
   color: var(--accent-gold-bright);
@@ -178,6 +208,7 @@ body {
   max-width: 1440px;
   margin: 0 auto;
   width: 100%;
+  min-width: 0;
 }
 
 .stage-view {
@@ -200,6 +231,11 @@ body {
   cursor: pointer;
 }
 
+.btn-gold-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .btn-live-pill {
   background: var(--accent-crimson);
   color: #ffffff;
@@ -220,6 +256,10 @@ body {
   font-weight: 600;
   font-size: 12px;
   cursor: pointer;
+}
+
+.btn-glass:hover {
+  background: var(--bg-hover);
 }
 
 .btn-crimson {
@@ -418,6 +458,7 @@ body {
   font-size: 26px;
   font-weight: 800;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .profile-avatar-circle img {
@@ -539,11 +580,6 @@ body {
   justify-content: center;
   gap: 10px;
   cursor: pointer;
-}
-
-.locked-blur {
-  filter: blur(5px);
-  pointer-events: none;
 }
 
 .notice-banner {
@@ -680,21 +716,8 @@ body {
 }
 
 /* ==========================================================================
-   DAVINCI RESOLVE / PREMIERE PRO / PHOTOSHOP NLE WORKSPACE & 2-HR TIMELINE
+   MONTUNE NLE EDIT WORKSPACE & MULTI-TRACK TIMELINE
    ========================================================================== */
-:root {
-  --nle-bg: #0e1117;
-  --nle-panel: #141821;
-  --nle-panel-alt: #181e2a;
-  --nle-border: #232936;
-  --nle-accent: #3794ff;
-  --nle-accent-soft: rgba(55, 148, 255, 0.14);
-  --nle-gold: #f59e0b;
-  --nle-gold-bright: #fbbf24;
-  --nle-selected: #ffb703;
-  --nle-fx: #a855f7;
-}
-
 .nle-modal-shell {
   padding: 0 !important;
   background: #0a0c10 !important;
@@ -769,6 +792,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .nle-deck {
@@ -1179,7 +1203,7 @@ body {
   color: var(--nle-gold-bright);
 }
 
-/* DaVinci Lift / Gamma / Gain Color Wheels */
+/* Lift / Gamma / Gain Color Wheels */
 .nle-wheels-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1252,7 +1276,7 @@ body {
   transition: width 0.08s linear;
 }
 
-/* Multi-Track Timeline (DaVinci + Premiere + Photoshop) */
+/* Multi-Track Timeline */
 .nle-timeline {
   background: #10131b;
   display: flex;
@@ -1379,7 +1403,7 @@ body {
   left: 0%;
   min-width: 28px;
   border-radius: 5px;
-  padding: 4px 8px;
+  padding: 4px 12px;
   font-size: 10px;
   font-weight: 700;
   display: flex;
@@ -1416,6 +1440,29 @@ body {
   background: rgba(16, 185, 129, 0.24);
   border: 1px solid #10b981;
   color: #a7f3d0;
+}
+
+.nle-clip-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.nle-clip-handle.left {
+  left: 0;
+  border-radius: 5px 0 0 5px;
+}
+
+.nle-clip-handle.right {
+  right: 0;
+  border-radius: 0 5px 5px 0;
+}
+
+.nle-clip-handle:hover {
+  background: var(--nle-gold-bright);
 }
 
 .nle-cut-transition-btn {
@@ -1458,6 +1505,7 @@ body {
   .nle-deck {
     grid-template-columns: 220px 1fr 260px;
   }
+
   .nle-scope-box {
     display: none;
   }
@@ -1467,11 +1515,13 @@ body {
   .live-stage-grid {
     grid-template-columns: 1fr;
   }
+
   .nle-workstation {
     height: auto;
     min-height: 100vh;
     overflow: auto;
   }
+
   .nle-deck {
     grid-template-columns: 1fr;
   }

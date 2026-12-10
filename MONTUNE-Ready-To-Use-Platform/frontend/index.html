@@ -18,7 +18,7 @@
     </div>
     <div class="header-actions">
       <button type="button" id="themeToggleBtn" class="btn-glass" title="Toggle Dark / Bright Mode">☀ Bright</button>
-      <button type="button" id="topEditVideoBtn" class="btn-glass">✂ Edit Video</button>
+      <button type="button" id="topEditVideoBtn" class="btn-glass">✂ Edit</button>
       <button type="button" id="topGoLiveBtn" class="btn-live-pill">● Go Live</button>
       <button type="button" id="topPublishBtn" class="btn-gold-pill">+ Create / Upload</button>
       <button type="button" id="accountTriggerBtn" class="account-pill">
@@ -50,11 +50,11 @@
         <div class="hero-banner">
           <div>
             <h1>MONTUNE Creator Studio &amp; Cinema Feed</h1>
-            <p class="muted">Upload full videos up to 2 hours, vertical Pulse Shorts (less than 90s), go live, or earn points for VIP.</p>
+            <p class="muted">Upload full videos up to 2 hours, vertical Pulse Shorts (less than 90s), edit inside MONTUNE, go live, or earn points for VIP.</p>
           </div>
           <div class="hero-actions">
             <button type="button" id="heroGoLiveBtn" class="btn-live-pill">● Go Live Now</button>
-            <button type="button" id="heroEditVideoBtn" class="btn-glass">✂ Edit Video</button>
+            <button type="button" id="heroEditVideoBtn" class="btn-glass">✂ Edit in MONTUNE</button>
             <button type="button" id="heroUploadBtn" class="btn-gold-pill">+ Upload Video / Audio</button>
             <button type="button" id="heroPulseBtn" class="btn-glass">⚡ Open Pulse Shorts</button>
             <button type="button" id="heroPointsBtn" class="btn-glass">🪙 Points &amp; VIP</button>
@@ -382,12 +382,12 @@
     </div>
   </div>
 
-  <!-- DaVinci Resolve / Premiere Pro / Photoshop NLE Workstation Modal -->
+  <!-- MONTUNE Built-In NLE Edit Workstation Modal -->
   <div id="videoEditorModal" class="modal-overlay nle-modal-shell hidden">
     <div class="nle-workstation">
       <header class="nle-topbar">
         <div class="nle-brand-cluster">
-          <span class="nle-badge">STUDIO NLE</span>
+          <span class="nle-badge">MONTUNE EDIT</span>
           <span>MONTUNE Cut, VFX, Color &amp; Fairlight Workstation</span>
         </div>
 
@@ -404,12 +404,12 @@
           <span id="editorError" style="font-size:11px;color:#f87171;"></span>
           <button type="button" id="editorDownloadBtn" class="nle-tbtn">⬇ Export WebM</button>
           <button type="button" id="editorRenderAndUploadBtn" class="nle-tbtn primary">▲ Render &amp; Publish</button>
-          <button type="button" class="nle-tbtn" onclick="closeMontuneEditor()" title="Close Workstation">✕</button>
+          <button type="button" class="nle-tbtn" onclick="closeMontuneEditor()" title="Close Edit Mode">✕</button>
         </div>
       </header>
 
       <div class="nle-deck">
-        <!-- Left: Resource Sheet (File Manager Drag-and-Drop Bin) & FX -->
+        <!-- Left: Resource Sheet & FX -->
         <aside class="nle-pane">
           <div class="nle-pane-header">
             <span>Resource Sheet</span>
@@ -420,12 +420,12 @@
           </div>
 
           <div class="nle-pane-body">
-            <div id="nleResourceDropZone" class="nle-drop-zone" title="Drag files from Windows File Manager here">
-              <strong>Drop Files from File Manager</strong>
+            <div id="nleResourceDropZone" class="nle-resource-dropzone" title="Drag files from your file manager here">
+              <strong>Drop Files Here</strong><br />
               <span>MP4, MOV, WebM, MP3, WAV, PNG/JPG</span>
             </div>
 
-            <div class="nle-resource-sheet-wrap">
+            <div class="nle-resource-table-wrap">
               <table class="nle-resource-table" aria-label="Imported Resource Sheet">
                 <thead>
                   <tr>
@@ -474,7 +474,7 @@
               <span class="nle-num-val"><span id="editorTransDurVal">0.8</span>s</span>
             </div>
 
-            <div class="nle-control-title">DaVinci Look LUTs</div>
+            <div class="nle-control-title">MONTUNE Look LUTs</div>
             <div class="nle-fx-grid">
               <button type="button" class="nle-fx-chip active" data-lut-preset="none">Rec.709 Neutral</button>
               <button type="button" class="nle-fx-chip" data-lut-preset="teal_orange">Teal &amp; Orange</button>
@@ -553,9 +553,21 @@
           </div>
 
           <div class="nle-pane-body">
-            <!-- Move + Photoshop Blend & Smart Mask -->
+            <!-- Move + Clip Quick Edit & Blend -->
             <div id="insp-panel-transform" class="nle-control-group">
-              <div class="nle-control-title">Transform &amp; Photoshop Blend</div>
+              <div class="nle-control-title">Selected Clip Edit</div>
+              <input type="text" id="nleEditClipTitleInput" class="nle-input-dark" placeholder="Selected clip label..." />
+              <div style="display:grid;grid-template-columns:1fr auto;gap:6px;">
+                <input type="number" id="nleEditClipDurationInput" class="nle-input-dark" min="0.5" max="7200" step="0.5" value="10.0" title="Clip Duration (s)" />
+                <button type="button" id="nleSaveClipEditBtn" class="nle-tbtn primary">Apply</button>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+                <button type="button" id="nleNudgeLeftBtn" class="nle-tbtn">← -1s</button>
+                <button type="button" id="nleNudgeRightBtn" class="nle-tbtn">+1s →</button>
+                <button type="button" id="nleDuplicateClipBtn" class="nle-tbtn">⧉ Clone</button>
+              </div>
+
+              <div class="nle-control-title" style="margin-top:4px;">Transform &amp; Blend</div>
               <div class="nle-slider-row">
                 <span>Zoom Scale</span>
                 <input type="range" id="editorZoomScale" min="25" max="250" value="100" />
@@ -598,7 +610,7 @@
                 <span class="nle-num-val"><span id="editorSpeedVal">1</span>×</span>
               </div>
 
-              <div class="nle-control-title" style="margin-top:4px;">Photoshop Smart Mask</div>
+              <div class="nle-control-title" style="margin-top:4px;">Smart Mask</div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
                 <select id="editorMaskShape" class="nle-select-dark">
                   <option value="none">No Mask</option>
@@ -643,9 +655,11 @@
                 <input type="range" id="vfxScanlines" min="0" max="50" value="0" />
                 <span class="nle-num-val"><span id="vfxScanlinesVal">0</span>%</span>
               </div>
-              <div class="nle-control-title">Future Creator Tools</div>
-              <button type="button" id="nleAutoBeatMarkerBtn" class="nle-tbtn">⚡ Drop Pulse Marker at Playhead</button>
-              <button type="button" id="nleSaveRecipeBtn" class="nle-tbtn">💾 Save Clip Look Recipe</button>
+              <div class="nle-control-title">MONTUNE Edit Tools</div>
+              <button type="button" id="nleScanBeatsBtn" class="nle-tbtn">⚡ Drop Markers from Playhead</button>
+              <button type="button" id="nleToggleWipeBtn" class="nle-tbtn">◧ Toggle A/B Wipe</button>
+              <button type="button" id="nleSaveSnapBtn" class="nle-tbtn">💾 Save Edit Snapshot</button>
+              <button type="button" id="nleRestoreSnapBtn" class="nle-tbtn">↩ Undo Snapshot</button>
             </div>
 
             <!-- Animation Panel -->
@@ -775,7 +789,7 @@
         </aside>
       </div>
 
-      <!-- Bottom: Premiere Pro Multi-Track Sequence Timeline Board -->
+      <!-- Bottom: Multi-Track Sequence Timeline Board -->
       <section class="nle-timeline">
         <div class="nle-tl-toolbar">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -786,6 +800,8 @@
             <button type="button" id="nleAddClipBtn" class="nle-tbtn">+ Add Clip</button>
             <button type="button" id="nleMergeClipsBtn" class="nle-tbtn">Merge Selected</button>
             <button type="button" id="nleDeleteClipBtn" class="nle-tbtn">Remove</button>
+            <button type="button" id="nleReframe9x16Btn" class="nle-tbtn" title="Reframe to 9:16">9:16</button>
+            <button type="button" id="nleReframe16x9Btn" class="nle-tbtn" title="Reframe to 16:9">16:9</button>
             <span>In: <input type="number" id="editorTrimStart" value="0" min="0" max="7200" step="0.1" class="nle-input-dark" style="width:56px;display:inline-block;padding:2px 5px;" />s</span>
             <span>Out: <input type="number" id="editorTrimEnd" value="30" min="0.1" max="7200" step="0.1" class="nle-input-dark" style="width:56px;display:inline-block;padding:2px 5px;" />s</span>
             <label style="display:inline-flex;align-items:center;gap:4px;">
@@ -868,13 +884,25 @@
           <div class="nle-track-lanes" id="editorTimelineLanes">
             <div id="editorTimeRuler" class="nle-time-ruler" title="Click anywhere on ruler to scrub playhead"></div>
             <div class="nle-lane" data-track="V2">
-              <div id="editorV2ClipBar" class="nle-clip-bar v2-clip" draggable="true">V2 Title / Graphic Overlay Track</div>
+              <div id="editorV2ClipBar" class="nle-clip-bar v2-clip" draggable="true">
+                <span class="nle-clip-handle left" data-trim="left"></span>
+                <span>V2 Title / Graphic Overlay Track</span>
+                <span class="nle-clip-handle right" data-trim="right"></span>
+              </div>
             </div>
             <div class="nle-lane" data-track="V1">
-              <div id="editorV1ClipBar" class="nle-clip-bar v1-clip" draggable="true">V1 Master Video Clip (0.0s → 30.0s)</div>
+              <div id="editorV1ClipBar" class="nle-clip-bar v1-clip" draggable="true">
+                <span class="nle-clip-handle left" data-trim="left"></span>
+                <span>V1 Master Video Clip (0.0s → 30.0s)</span>
+                <span class="nle-clip-handle right" data-trim="right"></span>
+              </div>
             </div>
             <div class="nle-lane" data-track="A1">
-              <div id="editorA1ClipBar" class="nle-clip-bar a1-clip" draggable="true">A1 Stereo PCM Audio Track • 48kHz</div>
+              <div id="editorA1ClipBar" class="nle-clip-bar a1-clip" draggable="true">
+                <span class="nle-clip-handle left" data-trim="left"></span>
+                <span>A1 Stereo PCM Audio Track • 48kHz</span>
+                <span class="nle-clip-handle right" data-trim="right"></span>
+              </div>
             </div>
             <div id="editorPlayheadLine" class="nle-playhead"></div>
           </div>
