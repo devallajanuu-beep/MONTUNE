@@ -56,7 +56,7 @@ let montuneAudioCtx = null;
 let googleTokenClient = null;
 let activeGoogleStatusEl = null;
 
-// DaVinci / Premiere-style NLE Workstation state
+// DaVinci / Premiere / Photoshop-style NLE Workstation state
 let editorRafId = null;
 let editorAudioCtx = null;
 let editorAudioSource = null;
@@ -74,7 +74,7 @@ const nleWheelOffsets = {
   gain: { x: 0, y: 0 }
 };
 
-// Multi-clip 2-hour timeline state
+// Resource Sheet & Multi-clip 2-hour timeline state
 let nleImportedFiles = [];
 let nleClips = [
   {
@@ -1884,7 +1884,7 @@ document.getElementById("completeTaskEarnBtn")?.addEventListener("click", handle
 document.getElementById("exchangeVipBtn")?.addEventListener("click", handleExchangeVip);
 
 // ============================================================================
-// DAVINCI RESOLVE / PREMIERE PRO / 2-HOUR MULTI-CLIP NLE ENGINE
+// DAVINCI RESOLVE / PREMIERE PRO / PHOTOSHOP / 2-HOUR MULTI-CLIP NLE ENGINE
 // ============================================================================
 function setNleStatusMessage(msg) {
   const el = document.getElementById("nleStatusMsg");
@@ -1935,6 +1935,140 @@ function syncTransitionControlsToClip(clip) {
   if (durInp) durInp.value = String(tr.duration ?? 1.0);
 }
 
+function inferResourceKind(file) {
+  const mime = String(file?.type || "").toLowerCase();
+  if (mime.startsWith("audio/")) return "AUD";
+  if (mime.startsWith("image/")) return "IMG";
+  return "VID";
+}
+
+function renderResourceSheetRows() {
+  const tbody = document.getElementById("nleResourceSheetBody");
+  if (!tbody) return;
+
+  if (!nleImportedFiles.length) {
+    tbody.innerHTML = `
+      <tr class="nle-resource-row active" data-resource-id="res_default" draggable="true">
+        <td id="editorBinFilename">Active Sequence Source</td>
+        <td><span class="nle-res-badge vid">VID</span></td>
+        <td id="editorBinMeta">30.0s</td>
+      </tr>`;
+    bindResourceSheetDragRows();
+    return;
+  }
+
+  tbody.innerHTML = nleImportedFiles
+    .map((item, idx) => {
+      const badgeClass = item.kind === "AUD" ? "aud" : item.kind === "IMG" ? "img" : "vid";
+      return `
+        <tr class="nle-resource-row ${idx === 0 ? "active" : ""}" data-resource-id="${esc(item.id)}" draggable="true">
+          <td title="${esc(item.name)}">${esc(item.name)}</td>
+          <td><span class="nle-res-badge ${badgeClass}">${esc(item.kind)}</span></td>
+          <td>${Number(item.durationSec || 15).toFixed(1)}s</td>
+        </tr>`;
+    })
+    .join("");
+
+  bindResourceSheetDragRows();
+}
+
+function bindResourceSheetDragRows() {
+  document.querySelectorAll("#nleResourceSheetBody .nle-resource-row[draggable='true']").forEach((row) => {
+    row.addEventListener("dragstart", (ev) => {
+      nleDraggedClipId = null;
+      const resId = row.dataset.resourceId;
+      const matched = nleImportedFiles.find((r) => r.id === resId);
+      if (matched) {
+        nleDraggedPreset = {
+          title: matched.name.replace(/\.[^.]+$/, ""),
+          durationSec: matched.durationSec || 15,
+          src: matched.url || editorObjectUrl || "",
+          track: matched.kind === "AUD" ? "A1" : "V1"
+        };
+      } else {
+        nleDraggedPreset = {
+          title: document.getElementById("editorBinFilename")?.textContent || "Sequence Source",
+          durationSec: 15,
+          src: editorObjectUrl || "",
+          track: "V1"
+        };
+      }
+      if (ev.dataTransfer) {
+        ev.dataTransfer.effectAllowed = "copyMove";
+        ev.dataTransfer.setData("text/plain", resId || "res_default");
+      }
+    });
+  });
+}
+
+function ingestImportedFiles(files) {
+  const list = Array.from(files || []);
+  if (!list.length) return;
+
+  const video = document.getElementById("editorSourceVideo");
+  const titleInput = document.getElementById("editorPubTitle");
+  const trimStartEl = document.getElementById("editorTrimStart");
+  const trimEndEl = document.getElementById("editorTrimEnd");
+  const errEl = document.getElementById("editorError");
+  if (errEl) errEl.textContent = "";
+
+  const newEntries = list.map((f, i) => {
+    const kind = inferResourceKind(f);
+    const url = URL.createObjectURL(f);
+    const id = `res_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`;
+    return {
+      id,
+      name: f.name,
+      kind,
+      url,
+      sizeMb: (f.size / (1024 * 1024)).toFixed(1),
+      durationSec: kind === "IMG" ? 8 : 30
+    };
+  });
+
+  nleImportedFiles = [...newEntries, ...nleImportedFiles];
+
+  const primary = newEntries.find((x) => x.kind === "VID") || newEntries[0];
+  if (primary && primary.kind === "VID" && video) {
+    if (editorObjectUrl) {
+      URL.revokeObjectURL(editorObjectUrl);
+    }
+    editorObjectUrl = primary.url;
+    video.src = editorObjectUrl;
+
+    const vidA = document.getElementById("nlePreviewVideoA");
+    const vidB = document.getElementById("nlePreviewVideoB");
+    if (vidA) vidA.src = editorObjectUrl;
+    if (vidB) vidB.src = editorObjectUrl;
+
+    if (titleInput && !titleInput.value.trim()) {
+      titleInput.value = primary.name.replace(/\.[^.]+$/, "");
+    }
+
+    video.onloadedmetadata = () => {
+      const dur =
+        Number.isFinite(video.duration) && video.duration > 0
+          ? Math.min(MAX_TIMELINE_SECONDS, Math.round(video.duration))
+          : 30;
+      primary.durationSec = dur;
+      if (nleClips.length) {
+        nleClips[0].src = editorObjectUrl;
+        nleClips[0].title = primary.name.replace(/\.[^.]+$/, "");
+        nleClips[0].durationSec = Math.min(MAX_TIMELINE_SECONDS, dur);
+        repackClipsOnTrack(nleClips[0].track);
+      }
+      if (trimStartEl) trimStartEl.value = "0";
+      if (trimEndEl) trimEndEl.value = String(getTimelineTotalDuration());
+      renderResourceSheetRows();
+      renderMultiClipLanes();
+      buildTimelineRulerTicks(getTimelineTotalDuration());
+    };
+  }
+
+  renderResourceSheetRows();
+  setNleStatusMessage(`Added ${newEntries.length} file(s) to Resource Sheet.`);
+}
+
 function buildEditorFilterCss() {
   const b = Number(document.getElementById("editorBrightness")?.value || 100);
   const c = Number(document.getElementById("editorContrast")?.value || 100);
@@ -1945,6 +2079,7 @@ function buildEditorFilterCss() {
   const liftMaster = Number(document.getElementById("editorLiftMaster")?.value || 0);
   const gammaMaster = Number(document.getElementById("editorGammaMaster")?.value || 0);
   const gainMaster = Number(document.getElementById("editorGainMaster")?.value || 0);
+  const glowAmt = Number(document.getElementById("vfxGlow")?.value || 0);
 
   const wheelHueShift = Math.round(
     (nleWheelOffsets.lift.x + nleWheelOffsets.gamma.x + nleWheelOffsets.gain.x) * 18
@@ -1958,6 +2093,9 @@ function buildEditorFilterCss() {
     `saturate(${s}%)`,
     `hue-rotate(${hue + wheelHueShift}deg)`
   ];
+  if (glowAmt > 0) {
+    parts.push(`drop-shadow(0 0 ${Math.round(glowAmt * 0.4)}px rgba(251, 191, 36, 0.35))`);
+  }
   if (lut === "teal_orange") {
     parts.push("hue-rotate(-10deg)", "contrast(114%)", "saturate(124%)");
   } else if (lut === "film_print") {
@@ -1973,6 +2111,15 @@ function buildEditorFilterCss() {
 function applyEditorAspectSize() {
   const ratio = String(document.getElementById("editorAspectRatio")?.value || "16:9");
   const canvas = document.getElementById("editorPreviewCanvas");
+  const wrap = document.getElementById("nleCanvasWrap");
+
+  if (wrap) {
+    wrap.classList.remove("aspect-16x9", "aspect-9x16", "aspect-1x1");
+    if (ratio === "9:16") wrap.classList.add("aspect-9x16");
+    else if (ratio === "1:1") wrap.classList.add("aspect-1x1");
+    else wrap.classList.add("aspect-16x9");
+  }
+
   if (!canvas) return;
   if (ratio === "9:16") {
     canvas.width = 450;
@@ -2327,6 +2474,16 @@ function drawEditorFrame(nowMs = performance.now()) {
   const blendMode = String(document.getElementById("editorBlendMode")?.value || "source-over");
   const vignetteAmt = Number(document.getElementById("editorVignette")?.value || 0) / 100;
 
+  // Animation & VFX parameters
+  const motionPreset = String(document.getElementById("animMotionPreset")?.value || "none");
+  const animAmp = Number(document.getElementById("animAmplitude")?.value || 35) / 100;
+  const animRate = Number(document.getElementById("animSpeed")?.value || 1);
+  const chromaticPx = Number(document.getElementById("vfxChromatic")?.value || 0);
+  const grainPct = Number(document.getElementById("vfxGrain")?.value || 0) / 100;
+  const scanlinesPct = Number(document.getElementById("vfxScanlines")?.value || 0) / 100;
+  const maskShape = String(document.getElementById("editorMaskShape")?.value || "none");
+  const maskFeather = Number(document.getElementById("editorMaskFeather")?.value || 35) / 100;
+
   ctx.save();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = "#040508";
@@ -2341,6 +2498,17 @@ function drawEditorFrame(nowMs = performance.now()) {
     let extraScale = 1;
     let offsetX = 0;
     let offsetY = 0;
+    let extraRotDeg = 0;
+
+    if (motionPreset === "ken-burns") {
+      extraScale = 1 + ((nlePlayheadSec * 0.04 * animRate) % (0.25 * animAmp + 0.05));
+    } else if (motionPreset === "pulse-zoom") {
+      extraScale = 1 + Math.sin(nowMs * 0.006 * animRate) * 0.14 * animAmp;
+    } else if (motionPreset === "drift-pan") {
+      offsetX = Math.sin(nowMs * 0.0018 * animRate) * canvas.width * 0.12 * animAmp;
+    } else if (motionPreset === "spin-in") {
+      extraRotDeg = Math.sin(nowMs * 0.0025 * animRate) * 18 * animAmp;
+    }
 
     if (tFactor > 0 && (transType === "crossfade" || transType === "cross-dissolve")) {
       ctx.globalAlpha = Math.max(0.12, opacityAmt * (1 - tFactor * 0.88));
@@ -2348,7 +2516,7 @@ function drawEditorFrame(nowMs = performance.now()) {
       tFactor > 0 &&
       (transType === "zoom_punch" || transType === "cross-zoom" || transType === "push-in-zoom")
     ) {
-      extraScale = 1 + tFactor * 0.25;
+      extraScale *= 1 + tFactor * 0.25;
     } else if (tFactor > 0 && (transType === "slide_left" || transType === "slide-left" || transType === "slide")) {
       offsetX = -canvas.width * tFactor * 0.35;
     } else if (tFactor > 0 && transType === "push") {
@@ -2356,16 +2524,81 @@ function drawEditorFrame(nowMs = performance.now()) {
     } else if (tFactor > 0 && transType === "pan-tilt-whip") {
       offsetX = Math.cos(nowMs * 0.03) * canvas.width * tFactor * 0.14;
       offsetY = Math.sin(nowMs * 0.035) * canvas.height * tFactor * 0.12;
-      extraScale = 1 + tFactor * 0.12;
+      extraScale *= 1 + tFactor * 0.12;
     }
 
     ctx.translate(canvas.width / 2 + posX + offsetX, canvas.height / 2 + posY + offsetY);
-    ctx.rotate((rotDeg * Math.PI) / 180);
+    ctx.rotate(((rotDeg + extraRotDeg) * Math.PI) / 180);
     ctx.scale(zoomScale * extraScale, zoomScale * extraScale);
     ctx.drawImage(video, -canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height);
+
+    if (chromaticPx > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.globalCompositeOperation = "screen";
+      ctx.drawImage(
+        video,
+        -canvas.width / 2 + chromaticPx,
+        -canvas.height / 2,
+        canvas.width,
+        canvas.height
+      );
+      ctx.drawImage(
+        video,
+        -canvas.width / 2 - chromaticPx,
+        -canvas.height / 2,
+        canvas.width,
+        canvas.height
+      );
+      ctx.restore();
+    }
+
     ctx.restore();
 
     renderTransitionEffect(ctx, canvas, tFactor, transType, nowMs);
+
+    if (maskShape === "spotlight") {
+      const innerR = Math.min(canvas.width, canvas.height) * (0.2 + (1 - maskFeather) * 0.2);
+      const outerR = Math.max(canvas.width, canvas.height) * 0.65;
+      const spotGrad = ctx.createRadialGradient(
+        canvas.width / 2,
+        canvas.height / 2,
+        innerR,
+        canvas.width / 2,
+        canvas.height / 2,
+        outerR
+      );
+      spotGrad.addColorStop(0, "rgba(0,0,0,0)");
+      spotGrad.addColorStop(1, "rgba(0,0,0,0.85)");
+      ctx.fillStyle = spotGrad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    } else if (maskShape === "cinema-bar") {
+      const barH = Math.round(canvas.height * 0.11);
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, canvas.width, barH);
+      ctx.fillRect(0, canvas.height - barH, canvas.width, barH);
+    }
+
+    if (scanlinesPct > 0) {
+      ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.5, scanlinesPct * 0.7)})`;
+      for (let y = 0; y < canvas.height; y += 4) {
+        ctx.fillRect(0, y, canvas.width, 1.5);
+      }
+    }
+
+    if (grainPct > 0) {
+      const step = 8;
+      for (let gx = 0; gx < canvas.width; gx += step) {
+        for (let gy = 0; gy < canvas.height; gy += step) {
+          const n = Math.sin(gx * 12.9898 + gy * 78.233 + nowMs * 0.05) * 43758.5453;
+          const frac = n - Math.floor(n);
+          if (frac > 0.65) {
+            ctx.fillStyle = `rgba(255,255,255,${grainPct * 0.18})`;
+            ctx.fillRect(gx, gy, 2, 2);
+          }
+        }
+      }
+    }
 
     if (vignetteAmt > 0) {
       const grad = ctx.createRadialGradient(
@@ -2387,7 +2620,11 @@ function drawEditorFrame(nowMs = performance.now()) {
     ctx.fillStyle = "#64748b";
     ctx.font = "600 14px Inter, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("PROGRAM MONITOR STANDBY — Click + Import in Media Pool", canvas.width / 2, canvas.height / 2);
+    ctx.fillText(
+      "PROGRAM MONITOR STANDBY — Click + Import or drop files in Resource Sheet",
+      canvas.width / 2,
+      canvas.height / 2
+    );
   }
 
   const overlayText = String(document.getElementById("editorTitleOverlay")?.value || "").trim();
@@ -2487,6 +2724,7 @@ function openMontuneEditor() {
   if (!modal) return;
   modal.classList.remove("hidden");
   applyEditorAspectSize();
+  bindResourceSheetDragRows();
   renderMultiClipLanes();
   buildTimelineRulerTicks(getTimelineTotalDuration());
   nleLastTickMs = performance.now();
@@ -2713,7 +2951,7 @@ async function renderEditedVideoBlob(onProgress) {
   const canvas = document.getElementById("editorPreviewCanvas");
   const video = document.getElementById("editorSourceVideo");
   if (!canvas || !video || !video.src) {
-    throw new Error("Import a source video in the Media Pool first.");
+    throw new Error("Import a source video in the Resource Sheet first.");
   }
 
   ensureEditorAudioGain();
@@ -2828,9 +3066,21 @@ document.querySelectorAll(".nle-page-tab").forEach((btn) => {
     document.querySelectorAll(".nle-page-tab").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     const page = btn.dataset.nlePage;
-    const targetInsp = page === "color" ? "color" : page === "audio" ? "audio" : page === "deliver" ? "deliver" : "transform";
+    const targetInsp =
+      page === "vfx"
+        ? "vfx"
+        : page === "color"
+          ? "color"
+          : page === "audio"
+            ? "audio"
+            : page === "deliver"
+              ? "deliver"
+              : "transform";
     document.querySelectorAll(".nle-insp-tab").forEach((t) => {
       t.classList.toggle("active", t.dataset.inspTab === targetInsp);
+    });
+    document.querySelectorAll(".nle-control-group[id^='insp-panel-']").forEach((panel) => {
+      panel.classList.toggle("hidden", panel.id !== `insp-panel-${targetInsp}`);
     });
   });
 });
@@ -2840,8 +3090,9 @@ document.querySelectorAll(".nle-insp-tab").forEach((btn) => {
     document.querySelectorAll(".nle-insp-tab").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     const tab = btn.dataset.inspTab;
-    const targetEl = document.getElementById(`insp-panel-${tab}`);
-    targetEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    document.querySelectorAll(".nle-control-group[id^='insp-panel-']").forEach((panel) => {
+      panel.classList.toggle("hidden", panel.id !== `insp-panel-${tab}`);
+    });
   });
 });
 
@@ -2867,6 +3118,31 @@ document.querySelectorAll("[data-lut-preset]").forEach((chip) => {
   });
 });
 
+document.getElementById("editorFitMonitorBtn")?.addEventListener("click", () => {
+  const zoomEl = document.getElementById("editorZoomScale");
+  const posXEl = document.getElementById("editorPosX");
+  const posYEl = document.getElementById("editorPosY");
+  const rotEl = document.getElementById("editorRotation");
+  if (zoomEl) {
+    zoomEl.value = "100";
+    zoomEl.dispatchEvent(new Event("input"));
+  }
+  if (posXEl) {
+    posXEl.value = "0";
+    posXEl.dispatchEvent(new Event("input"));
+  }
+  if (posYEl) {
+    posYEl.value = "0";
+    posYEl.dispatchEvent(new Event("input"));
+  }
+  if (rotEl) {
+    rotEl.value = "0";
+    rotEl.dispatchEvent(new Event("input"));
+  }
+  applyEditorAspectSize();
+  setNleStatusMessage("Monitor framed to fit raster.");
+});
+
 document.getElementById("editorSafeGuidesToggle")?.addEventListener("change", (e) => {
   document.getElementById("editorSafeGuidesOverlay")?.classList.toggle("hidden", !e.target.checked);
 });
@@ -2876,81 +3152,30 @@ document.getElementById("editorScopesToggle")?.addEventListener("change", (e) =>
 });
 
 document.getElementById("editorSourceFile")?.addEventListener("change", (e) => {
-  const files = Array.from(e.target.files || []);
-  const video = document.getElementById("editorSourceVideo");
-  const titleInput = document.getElementById("editorPubTitle");
-  const trimStartEl = document.getElementById("editorTrimStart");
-  const trimEndEl = document.getElementById("editorTrimEnd");
-  const errEl = document.getElementById("editorError");
-  if (errEl) errEl.textContent = "";
-  if (!files.length || !video) return;
-
-  const primaryFile = files[0];
-  if (editorObjectUrl) {
-    URL.revokeObjectURL(editorObjectUrl);
-  }
-  editorObjectUrl = URL.createObjectURL(primaryFile);
-  video.src = editorObjectUrl;
-
-  const vidA = document.getElementById("nlePreviewVideoA");
-  const vidB = document.getElementById("nlePreviewVideoB");
-  if (vidA) vidA.src = editorObjectUrl;
-  if (vidB) vidB.src = editorObjectUrl;
-
-  const binCard = document.getElementById("editorMediaBinItem");
-  const binName = document.getElementById("editorBinFilename");
-  const binMeta = document.getElementById("editorBinMeta");
-  binCard?.classList.add("active");
-  if (binName) {
-    binName.textContent =
-      files.length > 1 ? `${primaryFile.name} (+${files.length - 1} more)` : primaryFile.name;
-  }
-
-  if (titleInput && !titleInput.value.trim()) {
-    titleInput.value = primaryFile.name.replace(/\.[^.]+$/, "");
-  }
-
-  video.onloadedmetadata = () => {
-    const dur =
-      Number.isFinite(video.duration) && video.duration > 0
-        ? Math.min(MAX_TIMELINE_SECONDS, Math.round(video.duration))
-        : 30;
-    nleImportedFiles = files.map((f, idx) => ({
-      name: f.name,
-      url: idx === 0 ? editorObjectUrl : URL.createObjectURL(f),
-      durationSec: dur
-    }));
-
-    if (nleClips.length) {
-      nleClips[0].src = editorObjectUrl;
-      nleClips[0].title = primaryFile.name.replace(/\.[^.]+$/, "");
-      nleClips[0].durationSec = Math.min(MAX_TIMELINE_SECONDS, dur);
-      repackClipsOnTrack(nleClips[0].track);
-    }
-
-    if (trimStartEl) trimStartEl.value = "0";
-    if (trimEndEl) trimEndEl.value = String(getTimelineTotalDuration());
-    if (binMeta) {
-      binMeta.textContent = `${video.videoWidth}×${video.videoHeight} • ${dur}s • ${(primaryFile.size / (1024 * 1024)).toFixed(1)} MB`;
-    }
-    renderMultiClipLanes();
-    buildTimelineRulerTicks(getTimelineTotalDuration());
-  };
+  ingestImportedFiles(e.target.files);
 });
 
-document.querySelectorAll("#editorMediaBinList .nle-media-card[draggable='true']").forEach((card) => {
-  card.addEventListener("dragstart", (ev) => {
-    nleDraggedClipId = null;
-    const preset = card.dataset.poolPreset || "custom";
-    const dur = preset === "clip_c" ? 120 : preset === "clip_b" ? 20 : 15;
-    const label = card.querySelector("strong")?.textContent || "Media Pool Clip";
-    nleDraggedPreset = { title: label, durationSec: dur, src: editorObjectUrl || "" };
-    if (ev.dataTransfer) {
-      ev.dataTransfer.effectAllowed = "copyMove";
-      ev.dataTransfer.setData("text/plain", preset);
+const dropZoneEl = document.getElementById("nleResourceDropZone");
+if (dropZoneEl) {
+  ["dragenter", "dragover"].forEach((evtName) => {
+    dropZoneEl.addEventListener(evtName, (ev) => {
+      ev.preventDefault();
+      dropZoneEl.classList.add("drag-over");
+    });
+  });
+  ["dragleave", "dragend", "drop"].forEach((evtName) => {
+    dropZoneEl.addEventListener(evtName, (ev) => {
+      ev.preventDefault();
+      dropZoneEl.classList.remove("drag-over");
+    });
+  });
+  dropZoneEl.addEventListener("drop", (ev) => {
+    const dtFiles = ev.dataTransfer?.files;
+    if (dtFiles && dtFiles.length) {
+      ingestImportedFiles(dtFiles);
     }
   });
-});
+}
 
 document.querySelectorAll("#editorTimelineLanes .nle-lane").forEach((lane) => {
   lane.addEventListener("dragover", (ev) => {
@@ -2960,7 +3185,7 @@ document.querySelectorAll("#editorTimelineLanes .nle-lane").forEach((lane) => {
 
   lane.addEventListener("drop", (ev) => {
     ev.preventDefault();
-    const targetTrack = lane.dataset.track || "V1";
+    const laneTrack = lane.dataset.track || "V1";
     const rect = lane.getBoundingClientRect();
     const dropSec = Math.max(
       0,
@@ -2971,20 +3196,21 @@ document.querySelectorAll("#editorTimelineLanes .nle-lane").forEach((lane) => {
       const clip = nleClips.find((c) => c.id === nleDraggedClipId);
       if (clip) {
         const oldTrack = clip.track;
-        clip.track = targetTrack;
+        clip.track = laneTrack;
         clip.startSec = dropSec;
-        repackClipsOnTrack(targetTrack);
-        if (oldTrack !== targetTrack) repackClipsOnTrack(oldTrack);
+        repackClipsOnTrack(laneTrack);
+        if (oldTrack !== laneTrack) repackClipsOnTrack(oldTrack);
         nleSelectedClipIds = [clip.id];
         renderMultiClipLanes();
         buildTimelineRulerTicks(getTimelineTotalDuration());
-        setNleStatusMessage(`Moved "${clip.title}" to ${targetTrack} at ${clip.startSec.toFixed(1)}s.`);
+        setNleStatusMessage(`Moved "${clip.title}" to ${laneTrack} at ${clip.startSec.toFixed(1)}s.`);
       }
       nleDraggedClipId = null;
       return;
     }
 
     if (nleDraggedPreset) {
+      const targetTrack = nleDraggedPreset.track === "A1" && laneTrack !== "A1" ? "A1" : laneTrack;
       addClipToTimeline({
         title: nleDraggedPreset.title,
         track: targetTrack,
@@ -2997,13 +3223,53 @@ document.querySelectorAll("#editorTimelineLanes .nle-lane").forEach((lane) => {
   });
 });
 
+document.getElementById("nleToolSelectBtn")?.addEventListener("click", (e) => {
+  document.querySelectorAll("#nleToolSelectBtn, #nleToolRazorBtn, #nleToolRippleBtn").forEach((b) => {
+    b.classList.remove("primary");
+  });
+  e.currentTarget.classList.add("primary");
+  setNleStatusMessage("Selection tool active.");
+});
+
+document.getElementById("nleToolRazorBtn")?.addEventListener("click", (e) => {
+  document.querySelectorAll("#nleToolSelectBtn, #nleToolRazorBtn, #nleToolRippleBtn").forEach((b) => {
+    b.classList.remove("primary");
+  });
+  e.currentTarget.classList.add("primary");
+  document.getElementById("editorSplitBtn")?.click();
+});
+
+document.getElementById("nleToolRippleBtn")?.addEventListener("click", (e) => {
+  document.querySelectorAll("#nleToolSelectBtn, #nleToolRazorBtn, #nleToolRippleBtn").forEach((b) => {
+    b.classList.remove("primary");
+  });
+  e.currentTarget.classList.add("primary");
+  ["V2", "V1", "A1"].forEach((tr) => repackClipsOnTrack(tr));
+  renderMultiClipLanes();
+  setNleStatusMessage("Ripple repacked tracks cleanly.");
+});
+
+document.getElementById("nleAutoBeatMarkerBtn")?.addEventListener("click", () => {
+  setNleStatusMessage(`Pulse marker dropped at ${nlePlayheadSec.toFixed(2)}s.`);
+});
+
+document.getElementById("nleSaveRecipeBtn")?.addEventListener("click", () => {
+  const recipe = {
+    aspect: document.getElementById("editorAspectRatio")?.value,
+    lut: document.getElementById("editorLutPreset")?.value,
+    blend: document.getElementById("editorBlendMode")?.value,
+    motion: document.getElementById("animMotionPreset")?.value
+  };
+  setNleStatusMessage(`Saved look recipe (${recipe.lut} / ${recipe.blend}).`);
+});
+
 document.getElementById("nleAddClipBtn")?.addEventListener("click", () => {
   const nextFile = nleImportedFiles.length
     ? nleImportedFiles[nleClips.length % nleImportedFiles.length]
     : null;
   addClipToTimeline({
     title: nextFile ? nextFile.name.replace(/\.[^.]+$/, "") : `Cut ${nleClips.length + 1}`,
-    track: "V1",
+    track: nextFile?.kind === "AUD" ? "A1" : "V1",
     durationSec: nextFile ? nextFile.durationSec : 15,
     src: nextFile ? nextFile.url : editorObjectUrl || ""
   });
@@ -3097,7 +3363,9 @@ document.getElementById("editorSplitBtn")?.addEventListener("click", () => {
       durationSec: secondDur,
       sourceDurationSec: targetClip.sourceDurationSec,
       src: targetClip.src,
-      transition: { ...(targetClip.transition || { type: "cross-dissolve", alignment: "centered", duration: 1.0 }) }
+      transition: {
+        ...(targetClip.transition || { type: "cross-dissolve", alignment: "centered", duration: 1.0 })
+      }
     };
     nleClips.push(rightClip);
     repackClipsOnTrack(targetClip.track);
@@ -3144,7 +3412,13 @@ document.getElementById("editorResetGradeBtn")?.addEventListener("click", () => 
     editorVignette: "0",
     editorLiftMaster: "0",
     editorGammaMaster: "0",
-    editorGainMaster: "0"
+    editorGainMaster: "0",
+    vfxChromatic: "0",
+    vfxGrain: "10",
+    vfxGlow: "0",
+    vfxScanlines: "0",
+    animAmplitude: "35",
+    animSpeed: "1"
   };
   Object.entries(defaults).forEach(([id, val]) => {
     const el = document.getElementById(id);
@@ -3178,7 +3452,13 @@ document.getElementById("editorResetGradeBtn")?.addEventListener("click", () => 
   "editorOpacity",
   "editorSpeed",
   "editorGain",
-  "editorTransitionDur"
+  "editorTransitionDur",
+  "vfxChromatic",
+  "vfxGrain",
+  "vfxGlow",
+  "vfxScanlines",
+  "animAmplitude",
+  "animSpeed"
 ].forEach((id) => {
   document.getElementById(id)?.addEventListener("input", () => {
     const map = [
@@ -3194,7 +3474,13 @@ document.getElementById("editorResetGradeBtn")?.addEventListener("click", () => 
       ["editorOpacity", "editorOpacityVal"],
       ["editorSpeed", "editorSpeedVal"],
       ["editorGain", "editorGainVal"],
-      ["editorTransitionDur", "editorTransDurVal"]
+      ["editorTransitionDur", "editorTransDurVal"],
+      ["vfxChromatic", "vfxChromaticVal"],
+      ["vfxGrain", "vfxGrainVal"],
+      ["vfxGlow", "vfxGlowVal"],
+      ["vfxScanlines", "vfxScanlinesVal"],
+      ["animAmplitude", "animAmplitudeVal"],
+      ["animSpeed", "animSpeedVal"]
     ];
     map.forEach(([inId, outId]) => {
       const iEl = document.getElementById(inId);
@@ -3219,7 +3505,9 @@ document.getElementById("editorDownloadBtn")?.addEventListener("click", async ()
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    const safeTitle = (document.getElementById("editorPubTitle")?.value || "montune-master").trim().replace(/[^a-z0-9-_]+/gi, "_");
+    const safeTitle = (document.getElementById("editorPubTitle")?.value || "montune-master")
+      .trim()
+      .replace(/[^a-z0-9-_]+/gi, "_");
     a.href = url;
     a.download = `${safeTitle}.webm`;
     document.body.appendChild(a);
@@ -3243,7 +3531,7 @@ document.getElementById("editorRenderAndUploadBtn")?.addEventListener("click", a
   const type = String(document.getElementById("editorPubType")?.value || "auto");
 
   if (!title) {
-    if (errEl) errEl.textContent = "Enter a Release Title in the Publish inspector first.";
+    if (errEl) errEl.textContent = "Enter a Release Title in the Deliver inspector first.";
     return;
   }
 

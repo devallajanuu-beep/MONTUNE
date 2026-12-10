@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MONTUNE — Cinema, Pulse Shorts, Spatial Audio & VIP Creators</title>
+  <title>MONTUNE — Cinema, Pulse Shorts, Spatial Audio &amp; VIP Creators</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -14,7 +14,7 @@
       <span>MONTUNE</span>
     </div>
     <div class="search-wrap">
-      <input id="omniSearchInput" type="search" placeholder="Search cinema videos, pulse shorts, sonic audio & creators..." />
+      <input id="omniSearchInput" type="search" placeholder="Search cinema videos, pulse shorts, sonic audio &amp; creators..." />
     </div>
     <div class="header-actions">
       <button type="button" id="themeToggleBtn" class="btn-glass" title="Toggle Dark / Bright Mode">☀ Bright</button>
@@ -49,7 +49,7 @@
       <section id="view-discover" class="stage-view active">
         <div class="hero-banner">
           <div>
-            <h1>MONTUNE Creator Studio & Cinema Feed</h1>
+            <h1>MONTUNE Creator Studio &amp; Cinema Feed</h1>
             <p class="muted">Upload full videos up to 2 hours, vertical Pulse Shorts (less than 90s), go live, or earn points for VIP.</p>
           </div>
           <div class="hero-actions">
@@ -57,7 +57,7 @@
             <button type="button" id="heroEditVideoBtn" class="btn-glass">✂ Edit Video</button>
             <button type="button" id="heroUploadBtn" class="btn-gold-pill">+ Upload Video / Audio</button>
             <button type="button" id="heroPulseBtn" class="btn-glass">⚡ Open Pulse Shorts</button>
-            <button type="button" id="heroPointsBtn" class="btn-glass">🪙 Points & VIP</button>
+            <button type="button" id="heroPointsBtn" class="btn-glass">🪙 Points &amp; VIP</button>
             <button type="button" id="heroSettingsBtn" class="btn-glass">⚙ Account Settings</button>
           </div>
         </div>
@@ -156,7 +156,7 @@
       <section id="view-points" class="stage-view">
         <div class="hero-banner">
           <div>
-            <h1>MONTUNE Points & VIP Exchange</h1>
+            <h1>MONTUNE Points &amp; VIP Exchange</h1>
             <p class="muted">Earn <strong>+40 points</strong> by watching an ad or <strong>+50 points</strong> by completing a task, then exchange <strong>250 points</strong> for VIP status.</p>
           </div>
           <span id="vipBadgeStatus" class="f-pill active">Standard Account</span>
@@ -177,7 +177,7 @@
 
           <div class="points-card">
             <h3 style="margin:0 0 6px;">Complete Creator Task (+50 Pts)</h3>
-            <p class="muted">Earn 50 points for daily creator check-in & activity.</p>
+            <p class="muted">Earn 50 points for daily creator check-in &amp; activity.</p>
             <button type="button" id="completeTaskEarnBtn" class="btn-glass">✓ Complete Task (+50 Pts)</button>
           </div>
 
@@ -272,7 +272,7 @@
   <div id="profileSettingsModal" class="modal-overlay hidden">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>Profile & Channel Settings</h2>
+        <h2>Profile &amp; Channel Settings</h2>
         <button type="button" class="modal-close" onclick="closeModal('profileSettingsModal')">✕</button>
       </div>
       <form id="profileSettingsForm" class="form-stack">
@@ -290,7 +290,7 @@
         <input id="setChannelName" type="text" placeholder="Channel Name" required />
         <textarea id="setBio" rows="2" placeholder="Channel Bio"></textarea>
         <label><input type="checkbox" id="setAutoplay" /> Autoplay next video</label>
-        <label><input type="checkbox" id="setSpatialSonic" /> Spatial & UI tap audio feedback</label>
+        <label><input type="checkbox" id="setSpatialSonic" /> Spatial &amp; UI tap audio feedback</label>
         <label><input type="checkbox" id="setPrivateLikes" /> Keep likes private</label>
         <label><input type="checkbox" id="setVipStatus" /> VIP Subscription Badge</label>
         <div id="settingsStatus" class="muted"></div>
@@ -343,9 +343,9 @@
         <input id="liveTitleInput" type="text" placeholder="Live stream title" required />
         <select id="liveCategoryInput">
           <option value="Creator Studio">Creator Studio</option>
-          <option value="Cinema & Film">Cinema & Film</option>
+          <option value="Cinema &amp; Film">Cinema &amp; Film</option>
           <option value="Sonic Live DJ">Sonic Live DJ</option>
-          <option value="Gaming & Tech">Gaming & Tech</option>
+          <option value="Gaming &amp; Tech">Gaming &amp; Tech</option>
         </select>
         <label><input type="checkbox" id="liveEnableCam" checked /> Enable Camera</label>
         <label><input type="checkbox" id="liveEnableScreen" /> Share Screen</label>
@@ -382,17 +382,18 @@
     </div>
   </div>
 
-  <!-- DaVinci Resolve / Premiere Pro NLE Workstation Modal -->
+  <!-- DaVinci Resolve / Premiere Pro / Photoshop NLE Workstation Modal -->
   <div id="videoEditorModal" class="modal-overlay nle-modal-shell hidden">
     <div class="nle-workstation">
       <header class="nle-topbar">
         <div class="nle-brand-cluster">
           <span class="nle-badge">STUDIO NLE</span>
-          <span>MONTUNE Cut, Color &amp; Fairlight Workstation</span>
+          <span>MONTUNE Cut, VFX, Color &amp; Fairlight Workstation</span>
         </div>
 
         <div class="nle-page-tabs" role="tablist">
           <button type="button" class="nle-page-tab active" data-nle-page="edit">✂ Edit</button>
+          <button type="button" class="nle-page-tab" data-nle-page="vfx">✦ VFX &amp; Anim</button>
           <button type="button" class="nle-page-tab" data-nle-page="color">🎨 Color</button>
           <button type="button" class="nle-page-tab" data-nle-page="audio">🎚 Fairlight</button>
           <button type="button" class="nle-page-tab" data-nle-page="deliver">🚀 Deliver</button>
@@ -408,34 +409,39 @@
       </header>
 
       <div class="nle-deck">
-        <!-- Left: Media Pool & Video Transitions Toolbox -->
+        <!-- Left: Resource Sheet (File Manager Drag-and-Drop Bin) & FX -->
         <aside class="nle-pane">
           <div class="nle-pane-header">
-            <span>Media Pool &amp; FX Bin</span>
+            <span>Resource Sheet</span>
             <label class="nle-tbtn primary" style="padding:2px 8px;cursor:pointer;">
               + Import
-              <input type="file" id="editorSourceFile" accept="video/*" multiple hidden />
+              <input type="file" id="editorSourceFile" accept="video/*,audio/*,image/*" multiple hidden />
             </label>
           </div>
 
           <div class="nle-pane-body">
-            <div id="editorMediaBinList" style="display:flex;flex-direction:column;gap:6px;">
-              <div id="editorMediaBinItem" class="nle-media-card" draggable="true">
-                <strong id="editorBinFilename">No media imported</strong>
-                <span id="editorBinMeta" class="muted">Import MP4/MOV/WebM or drag clips to timeline</span>
-              </div>
-              <div class="nle-media-card" draggable="true" data-pool-preset="clip_a">
-                <strong>Scene A — Master Cut (15s)</strong>
-                <span class="muted">Drag onto V2 / V1 / A1 track</span>
-              </div>
-              <div class="nle-media-card" draggable="true" data-pool-preset="clip_b">
-                <strong>Scene B — B-Roll Sequence (20s)</strong>
-                <span class="muted">Drag onto V2 / V1 / A1 track</span>
-              </div>
-              <div class="nle-media-card" draggable="true" data-pool-preset="clip_c">
-                <strong>Scene C — Long Form Chapter (120s)</strong>
-                <span class="muted">Up to 2-hour sequence budget</span>
-              </div>
+            <div id="nleResourceDropZone" class="nle-drop-zone" title="Drag files from Windows File Manager here">
+              <strong>Drop Files from File Manager</strong>
+              <span>MP4, MOV, WebM, MP3, WAV, PNG/JPG</span>
+            </div>
+
+            <div class="nle-resource-sheet-wrap">
+              <table class="nle-resource-table" aria-label="Imported Resource Sheet">
+                <thead>
+                  <tr>
+                    <th>Asset</th>
+                    <th>Type</th>
+                    <th>Dur</th>
+                  </tr>
+                </thead>
+                <tbody id="nleResourceSheetBody">
+                  <tr class="nle-resource-row active" data-resource-id="res_default" draggable="true">
+                    <td id="editorBinFilename">Active Sequence Source</td>
+                    <td><span class="nle-res-badge vid">VID</span></td>
+                    <td id="editorBinMeta">30.0s</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
 
             <div class="nle-control-title">Sequence Aspect &amp; Raster</div>
@@ -485,6 +491,7 @@
           <div class="nle-pane-header">
             <span>Program Monitor — Master Timeline</span>
             <div style="display:flex;gap:8px;align-items:center;">
+              <button type="button" id="editorFitMonitorBtn" class="nle-tbtn" style="padding:1px 6px;font-size:10px;">Fit Frame</button>
               <label style="font-size:10px;display:flex;align-items:center;gap:4px;cursor:pointer;">
                 <input type="checkbox" id="editorSafeGuidesToggle" checked /> Safe Margins
               </label>
@@ -495,8 +502,8 @@
           </div>
 
           <div class="nle-monitor-stage">
-            <div class="nle-canvas-wrap">
-              <canvas id="editorPreviewCanvas" width="800" height="450"></canvas>
+            <div id="nleCanvasWrap" class="nle-canvas-wrap aspect-16x9">
+              <canvas id="editorPreviewCanvas" width="1280" height="720"></canvas>
               <video id="nlePreviewVideoA" class="nle-preview-layer" playsinline muted></video>
               <video id="nlePreviewVideoB" class="nle-preview-layer" playsinline muted></video>
               <div id="nleDipBlackOverlay" class="nle-dip-overlay"></div>
@@ -537,28 +544,31 @@
         <!-- Right: Technical Inspector -->
         <aside class="nle-pane">
           <div class="nle-inspector-tabs">
-            <button type="button" class="nle-insp-tab active" data-insp-tab="transform">Transform</button>
+            <button type="button" class="nle-insp-tab active" data-insp-tab="transform">Move</button>
+            <button type="button" class="nle-insp-tab" data-insp-tab="vfx">VFX</button>
+            <button type="button" class="nle-insp-tab" data-insp-tab="anim">Anim</button>
             <button type="button" class="nle-insp-tab" data-insp-tab="color">Color</button>
             <button type="button" class="nle-insp-tab" data-insp-tab="audio">Audio</button>
-            <button type="button" class="nle-insp-tab" data-insp-tab="deliver">Publish</button>
+            <button type="button" class="nle-insp-tab" data-insp-tab="deliver">Deliver</button>
           </div>
 
           <div class="nle-pane-body">
+            <!-- Move + Photoshop Blend & Smart Mask -->
             <div id="insp-panel-transform" class="nle-control-group">
-              <div class="nle-control-title">Transform, Opacity &amp; Speed</div>
+              <div class="nle-control-title">Transform &amp; Photoshop Blend</div>
               <div class="nle-slider-row">
                 <span>Zoom Scale</span>
-                <input type="range" id="editorZoomScale" min="50" max="200" value="100" />
+                <input type="range" id="editorZoomScale" min="25" max="250" value="100" />
                 <span class="nle-num-val"><span id="editorZoomVal">100</span>%</span>
               </div>
               <div class="nle-slider-row">
                 <span>Position X</span>
-                <input type="range" id="editorPosX" min="-300" max="300" value="0" />
+                <input type="range" id="editorPosX" min="-400" max="400" value="0" />
                 <span class="nle-num-val"><span id="editorPosXVal">0</span>px</span>
               </div>
               <div class="nle-slider-row">
                 <span>Position Y</span>
-                <input type="range" id="editorPosY" min="-300" max="300" value="0" />
+                <input type="range" id="editorPosY" min="-400" max="400" value="0" />
                 <span class="nle-num-val"><span id="editorPosYVal">0</span>px</span>
               </div>
               <div class="nle-slider-row">
@@ -575,16 +585,27 @@
                 <span>Blend Mode</span>
                 <select id="editorBlendMode" class="nle-select-dark" style="padding:2px 6px;">
                   <option value="source-over">Normal</option>
-                  <option value="multiply">Multiply</option>
-                  <option value="screen">Screen</option>
-                  <option value="overlay">Overlay</option>
+                  <option value="screen">Screen (Lighten / Glow)</option>
+                  <option value="multiply">Multiply (Darken / Ink)</option>
+                  <option value="overlay">Overlay (Contrast)</option>
+                  <option value="difference">Difference (Edge FX)</option>
                 </select>
-                <span class="nle-num-val">FX</span>
+                <span class="nle-num-val">PS</span>
               </div>
               <div class="nle-slider-row">
                 <span>Speed Rate</span>
                 <input type="range" id="editorSpeed" min="0.25" max="2.5" step="0.05" value="1" />
                 <span class="nle-num-val"><span id="editorSpeedVal">1</span>×</span>
+              </div>
+
+              <div class="nle-control-title" style="margin-top:4px;">Photoshop Smart Mask</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                <select id="editorMaskShape" class="nle-select-dark">
+                  <option value="none">No Mask</option>
+                  <option value="spotlight">Radial Spotlight</option>
+                  <option value="cinema-bar">Widescreen Letterbox</option>
+                </select>
+                <input type="range" id="editorMaskFeather" min="0" max="100" value="35" title="Mask Feather %" />
               </div>
 
               <div class="nle-control-title" style="margin-top:4px;">Lower-Third Title Graphic (V2)</div>
@@ -599,7 +620,71 @@
               </div>
             </div>
 
-            <div id="insp-panel-color" class="nle-control-group">
+            <!-- VFX Panel -->
+            <div id="insp-panel-vfx" class="nle-control-group hidden">
+              <div class="nle-control-title">Futuristic VFX &amp; Optical Nodes</div>
+              <div class="nle-slider-row">
+                <span>RGB Split</span>
+                <input type="range" id="vfxChromatic" min="0" max="20" value="0" />
+                <span class="nle-num-val"><span id="vfxChromaticVal">0</span>px</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Film Grain</span>
+                <input type="range" id="vfxGrain" min="0" max="60" value="10" />
+                <span class="nle-num-val"><span id="vfxGrainVal">10</span>%</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Halation</span>
+                <input type="range" id="vfxGlow" min="0" max="40" value="0" />
+                <span class="nle-num-val"><span id="vfxGlowVal">0</span></span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Scanlines</span>
+                <input type="range" id="vfxScanlines" min="0" max="50" value="0" />
+                <span class="nle-num-val"><span id="vfxScanlinesVal">0</span>%</span>
+              </div>
+              <div class="nle-control-title">Future Creator Tools</div>
+              <button type="button" id="nleAutoBeatMarkerBtn" class="nle-tbtn">⚡ Drop Pulse Marker at Playhead</button>
+              <button type="button" id="nleSaveRecipeBtn" class="nle-tbtn">💾 Save Clip Look Recipe</button>
+            </div>
+
+            <!-- Animation Panel -->
+            <div id="insp-panel-anim" class="nle-control-group hidden">
+              <div class="nle-control-title">Motion &amp; Keyframe Animation</div>
+              <div class="nle-slider-row">
+                <span>Motion Pres</span>
+                <select id="animMotionPreset" class="nle-select-dark">
+                  <option value="none">Static / Manual</option>
+                  <option value="ken-burns">Slow Ken Burns Push</option>
+                  <option value="pulse-zoom">Beat Pulse Zoom</option>
+                  <option value="drift-pan">Horizon Drift Pan</option>
+                  <option value="spin-in">Dynamic Spin Entry</option>
+                </select>
+                <span class="nle-num-val">KEY</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Easing</span>
+                <select id="animEasingCurve" class="nle-select-dark">
+                  <option value="ease-in-out">Smooth Ease-In-Out</option>
+                  <option value="linear">Linear Constant</option>
+                  <option value="spring">Elastic Spring</option>
+                </select>
+                <span class="nle-num-val">CURVE</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Anim Amp</span>
+                <input type="range" id="animAmplitude" min="0" max="100" value="35" />
+                <span class="nle-num-val"><span id="animAmplitudeVal">35</span>%</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Anim Rate</span>
+                <input type="range" id="animSpeed" min="0.2" max="4" step="0.1" value="1" />
+                <span class="nle-num-val"><span id="animSpeedVal">1.0</span>×</span>
+              </div>
+            </div>
+
+            <!-- Color Panel -->
+            <div id="insp-panel-color" class="nle-control-group hidden">
               <div class="nle-control-title">Primary Color Grading &amp; Wheels</div>
               <div class="nle-wheels-row">
                 <div class="nle-wheel-col">
@@ -653,7 +738,8 @@
               <button type="button" id="editorResetGradeBtn" class="nle-tbtn">↺ Reset Color Grade</button>
             </div>
 
-            <div id="insp-panel-audio" class="nle-control-group">
+            <!-- Audio Panel -->
+            <div id="insp-panel-audio" class="nle-control-group hidden">
               <div class="nle-control-title">Fairlight Channel Strip (A1)</div>
               <div class="nle-slider-row">
                 <span>Master Gain</span>
@@ -674,7 +760,8 @@
               </div>
             </div>
 
-            <div id="insp-panel-deliver" class="nle-control-group">
+            <!-- Deliver Panel -->
+            <div id="insp-panel-deliver" class="nle-control-group hidden">
               <div class="nle-control-title">Deliver &amp; MONTUNE Release</div>
               <input type="text" id="editorPubTitle" class="nle-input-dark" placeholder="Release Title (Required)" />
               <select id="editorPubType" class="nle-select-dark">
@@ -682,25 +769,28 @@
                 <option value="video">Cinema Long-Form Video</option>
                 <option value="short">Pulse Short (less than 90s)</option>
               </select>
-              <textarea id="editorPubDesc" rows="2" class="nle-input-dark" placeholder="Production notes &amp; description..."></textarea>
+              <textarea id="editorPubDesc" rows="3" class="nle-input-dark" placeholder="Production notes &amp; description..."></textarea>
             </div>
           </div>
         </aside>
       </div>
 
-      <!-- Bottom: 2-Hour Multi-Clip Timeline with Drag-and-Drop, Merge & Clip-to-Clip Transitions -->
+      <!-- Bottom: Premiere Pro Multi-Track Sequence Timeline Board -->
       <section class="nle-timeline">
         <div class="nle-tl-toolbar">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong style="color:#fbbf24;">TIMELINE (UP TO 2 HRS)</strong>
-            <button type="button" id="nleAddClipBtn" class="nle-tbtn primary">+ Add Clip</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong style="color:#fbbf24;">SEQUENCE BOARD</strong>
+            <button type="button" id="nleToolSelectBtn" class="nle-tbtn primary" title="Selection Tool">↖ Select</button>
+            <button type="button" id="nleToolRazorBtn" class="nle-tbtn" title="Razor Tool">✂ Razor</button>
+            <button type="button" id="nleToolRippleBtn" class="nle-tbtn" title="Ripple Trim">⇄ Ripple</button>
+            <button type="button" id="nleAddClipBtn" class="nle-tbtn">+ Add Clip</button>
             <button type="button" id="nleMergeClipsBtn" class="nle-tbtn">Merge Selected</button>
             <button type="button" id="nleDeleteClipBtn" class="nle-tbtn">Remove</button>
-            <span>In: <input type="number" id="editorTrimStart" value="0" min="0" max="7200" step="0.1" class="nle-input-dark" style="width:60px;display:inline-block;padding:2px 5px;" />s</span>
-            <span>Out: <input type="number" id="editorTrimEnd" value="30" min="0.1" max="7200" step="0.1" class="nle-input-dark" style="width:60px;display:inline-block;padding:2px 5px;" />s</span>
+            <span>In: <input type="number" id="editorTrimStart" value="0" min="0" max="7200" step="0.1" class="nle-input-dark" style="width:56px;display:inline-block;padding:2px 5px;" />s</span>
+            <span>Out: <input type="number" id="editorTrimEnd" value="30" min="0.1" max="7200" step="0.1" class="nle-input-dark" style="width:56px;display:inline-block;padding:2px 5px;" />s</span>
             <label style="display:inline-flex;align-items:center;gap:4px;">
               <span>Zoom</span>
-              <input type="range" id="nleZoomSlider" min="4" max="60" value="14" step="1" style="width:68px;" />
+              <input type="range" id="nleZoomSlider" min="4" max="60" value="14" step="1" style="width:64px;" />
             </label>
           </div>
 
@@ -713,7 +803,7 @@
           </div>
         </div>
 
-        <!-- Clip-to-Clip Transition Control Strip (DaVinci + Premiere Style) -->
+        <!-- Clip-to-Clip Transition Strip -->
         <div class="nle-transition-bar">
           <strong style="color:#e2e8f0;">Clip-to-Clip FX:</strong>
           <label>
@@ -754,15 +844,24 @@
             <div class="nle-ruler-corner">TC 30FPS</div>
             <div class="nle-track-hdr">
               <span><span class="nle-track-tag v2">V2</span> GFX</span>
-              <button type="button" id="editorTrackV2Toggle" class="nle-tbtn" style="padding:1px 6px;font-size:10px;">👁</button>
+              <div style="display:flex;gap:3px;">
+                <button type="button" id="editorTrackV2Toggle" class="nle-tbtn" style="padding:1px 5px;font-size:10px;" title="Toggle V2">👁</button>
+                <button type="button" id="editorTrackV2Lock" class="nle-tbtn" style="padding:1px 5px;font-size:10px;" title="Lock V2">🔓</button>
+              </div>
             </div>
             <div class="nle-track-hdr">
               <span><span class="nle-track-tag v1">V1</span> VIDEO</span>
-              <span style="font-size:10px;color:#64748b;">DRAG/MERGE</span>
+              <div style="display:flex;gap:3px;">
+                <span style="font-size:9px;color:#64748b;">V1</span>
+                <button type="button" id="editorTrackV1Lock" class="nle-tbtn" style="padding:1px 5px;font-size:10px;" title="Lock V1">🔓</button>
+              </div>
             </div>
             <div class="nle-track-hdr">
               <span><span class="nle-track-tag a1">A1</span> AUDIO</span>
-              <button type="button" id="editorTrackA1MuteBtn" class="nle-tbtn" style="padding:1px 6px;font-size:10px;">M</button>
+              <div style="display:flex;gap:3px;">
+                <button type="button" id="editorTrackA1MuteBtn" class="nle-tbtn" style="padding:1px 5px;font-size:10px;" title="Mute A1">M</button>
+                <button type="button" id="editorTrackA1SoloBtn" class="nle-tbtn" style="padding:1px 5px;font-size:10px;" title="Solo A1">S</button>
+              </div>
             </div>
           </div>
 

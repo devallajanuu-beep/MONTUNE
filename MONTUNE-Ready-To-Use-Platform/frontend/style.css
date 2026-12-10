@@ -680,7 +680,7 @@ body {
 }
 
 /* ==========================================================================
-   DAVINCI RESOLVE / PREMIERE PRO / VS CODE NLE WORKSPACE & 2-HR TIMELINE
+   DAVINCI RESOLVE / PREMIERE PRO / PHOTOSHOP NLE WORKSPACE & 2-HR TIMELINE
    ========================================================================== */
 :root {
   --nle-bg: #0e1117;
@@ -773,7 +773,7 @@ body {
 
 .nle-deck {
   display: grid;
-  grid-template-columns: 270px 1fr 320px;
+  grid-template-columns: 280px 1fr 324px;
   min-height: 0;
   border-bottom: 1px solid var(--nle-border);
 }
@@ -814,24 +814,93 @@ body {
   gap: 10px;
 }
 
-.nle-media-card {
-  background: #191f2c;
-  border: 1px solid #293245;
+/* Resource Sheet Drop Zone & Sheet Table */
+.nle-resource-dropzone {
+  border: 1px dashed #334155;
+  background: #0d111a;
   border-radius: 6px;
-  padding: 8px;
+  padding: 8px 10px;
   font-size: 11px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  color: #94a3b8;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.nle-resource-dropzone.drag-over {
+  border-color: var(--nle-gold-bright);
+  background: rgba(245, 158, 11, 0.1);
+  color: var(--nle-gold-bright);
+}
+
+.nle-resource-table-wrap {
+  border: 1px solid #232a3a;
+  border-radius: 6px;
+  background: #0c0f16;
+  overflow-x: auto;
+}
+
+.nle-resource-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.nle-resource-table th {
+  text-align: left;
+  padding: 6px 8px;
+  background: #151a25;
+  color: #94a3b8;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid #232a3a;
+}
+
+.nle-resource-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #191f2c;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 135px;
+}
+
+.nle-resource-row {
   cursor: grab;
+  transition: background 0.12s ease;
 }
 
-.nle-media-card:active {
-  cursor: grabbing;
+.nle-resource-row:hover,
+.nle-resource-row.active {
+  background: rgba(245, 158, 11, 0.12);
 }
 
-.nle-media-card.active {
-  border-color: var(--nle-gold);
+.nle-res-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.nle-res-badge.vid {
+  background: rgba(99, 102, 241, 0.25);
+  color: #c7d2fe;
+  border: 1px solid rgba(129, 140, 248, 0.45);
+}
+
+.nle-res-badge.aud {
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+.nle-res-badge.img {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+  border: 1px solid rgba(245, 158, 11, 0.45);
 }
 
 .nle-fx-grid {
@@ -889,8 +958,28 @@ body {
   overflow: hidden;
 }
 
+.nle-canvas-wrap.aspect-9x16 {
+  aspect-ratio: 9 / 16;
+  height: 100%;
+  max-height: calc(100vh - 415px);
+}
+
+.nle-canvas-wrap.aspect-1x1 {
+  aspect-ratio: 1 / 1;
+  height: 100%;
+  max-height: calc(100vh - 415px);
+}
+
+.nle-canvas-wrap.aspect-16x9 {
+  aspect-ratio: 16 / 9;
+  max-width: 100%;
+  max-height: calc(100vh - 415px);
+}
+
 #editorPreviewCanvas,
 .nle-preview-layer {
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   max-height: calc(100vh - 420px);
   display: block;
@@ -900,8 +989,6 @@ body {
 .nle-preview-layer {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
   object-fit: contain;
 }
 
@@ -1073,7 +1160,7 @@ body {
 
 .nle-slider-row {
   display: grid;
-  grid-template-columns: 76px 1fr 42px;
+  grid-template-columns: 78px 1fr 42px;
   align-items: center;
   gap: 8px;
   font-size: 11px;
@@ -1165,7 +1252,7 @@ body {
   transition: width 0.08s linear;
 }
 
-/* Multi-Track Timeline (VS Code + DaVinci + Premiere) */
+/* Multi-Track Timeline (DaVinci + Premiere + Photoshop) */
 .nle-timeline {
   background: #10131b;
   display: flex;
@@ -1369,7 +1456,7 @@ body {
 
 @media (max-width: 1050px) {
   .nle-deck {
-    grid-template-columns: 210px 1fr 260px;
+    grid-template-columns: 220px 1fr 260px;
   }
   .nle-scope-box {
     display: none;
