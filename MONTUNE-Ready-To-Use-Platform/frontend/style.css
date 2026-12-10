@@ -1092,6 +1092,53 @@ body {
   color: var(--nle-gold-bright);
 }
 
+/* DaVinci Lift / Gamma / Gain Color Wheels */
+.nle-wheels-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  text-align: center;
+}
+
+.nle-wheel-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.nle-color-wheel {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2px solid #334155;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.22) 0%, rgba(15, 23, 42, 0.85) 75%),
+    conic-gradient(from 0deg, #ef4444, #eab308, #22c55e, #06b6d4, #3b82f6, #a855f7, #ef4444);
+  cursor: crosshair;
+}
+
+.nle-wheel-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid #000000;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.nle-wheel-label {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #cbd5e1;
+}
+
 .nle-input-dark,
 .nle-select-dark {
   width: 100%;

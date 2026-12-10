@@ -382,13 +382,13 @@
     </div>
   </div>
 
-  <!-- DaVinci Resolve / Premiere Pro / VS Code NLE Workstation Modal -->
+  <!-- DaVinci Resolve / Premiere Pro NLE Workstation Modal -->
   <div id="videoEditorModal" class="modal-overlay nle-modal-shell hidden">
     <div class="nle-workstation">
       <header class="nle-topbar">
         <div class="nle-brand-cluster">
           <span class="nle-badge">STUDIO NLE</span>
-          <span>MONTUNE Cut, Color & Fairlight Workstation</span>
+          <span>MONTUNE Cut, Color &amp; Fairlight Workstation</span>
         </div>
 
         <div class="nle-page-tabs" role="tablist">
@@ -402,16 +402,16 @@
           <span id="editorStatus" style="font-size:11px;color:#fbbf24;"></span>
           <span id="editorError" style="font-size:11px;color:#f87171;"></span>
           <button type="button" id="editorDownloadBtn" class="nle-tbtn">⬇ Export WebM</button>
-          <button type="button" id="editorRenderAndUploadBtn" class="nle-tbtn primary">▲ Render & Publish</button>
+          <button type="button" id="editorRenderAndUploadBtn" class="nle-tbtn primary">▲ Render &amp; Publish</button>
           <button type="button" class="nle-tbtn" onclick="closeMontuneEditor()" title="Close Workstation">✕</button>
         </div>
       </header>
 
       <div class="nle-deck">
-        <!-- Left: Media Pool & Effects Toolbox -->
+        <!-- Left: Media Pool & Video Transitions Toolbox -->
         <aside class="nle-pane">
           <div class="nle-pane-header">
-            <span>Media Pool & FX Bin</span>
+            <span>Media Pool &amp; FX Bin</span>
             <label class="nle-tbtn primary" style="padding:2px 8px;cursor:pointer;">
               + Import
               <input type="file" id="editorSourceFile" accept="video/*" multiple hidden />
@@ -438,35 +438,42 @@
               </div>
             </div>
 
-            <div class="nle-control-title">Sequence Aspect & Raster</div>
+            <div class="nle-control-title">Sequence Aspect &amp; Raster</div>
             <select id="editorAspectRatio" class="nle-select-dark">
               <option value="16:9">16:9 Cinema Master (1920×1080)</option>
               <option value="9:16">9:16 Pulse Vertical (1080×1920)</option>
               <option value="1:1">1:1 Square Social (1080×1080)</option>
             </select>
 
-            <div class="nle-control-title">Clip-to-Clip Video Transitions</div>
+            <div class="nle-control-title">Video Transition Effects</div>
             <div class="nle-fx-grid">
               <button type="button" class="nle-fx-chip active" data-trans-preset="cut">Cut (None)</button>
               <button type="button" class="nle-fx-chip" data-trans-preset="cross-dissolve">Cross Dissolve</button>
               <button type="button" class="nle-fx-chip" data-trans-preset="dip-to-black">Dip to Black</button>
-              <button type="button" class="nle-fx-chip" data-trans-preset="cross-zoom">Zoom Punch</button>
-              <button type="button" class="nle-fx-chip" data-trans-preset="slide-left">Push Slide</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="iris">Iris / Eye Iris</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="triangle-left">Triangle Left</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="slide">Slide</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="push">Push</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="pan-tilt-whip">Pan &amp; Tilt / Whip</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="push-in-zoom">Push-In / Zoom</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="glitch">Glitch</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="glow">Glow</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="film-burn">Burn Away / Film Burn</button>
             </div>
             <input type="hidden" id="editorTransitionType" value="cross-dissolve" />
 
             <div class="nle-slider-row">
               <span>Trans Dur</span>
-              <input type="range" id="editorTransitionDur" min="0.2" max="2.5" step="0.1" value="0.8" />
+              <input type="range" id="editorTransitionDur" min="0.2" max="3.0" step="0.1" value="0.8" />
               <span class="nle-num-val"><span id="editorTransDurVal">0.8</span>s</span>
             </div>
 
             <div class="nle-control-title">DaVinci Look LUTs</div>
             <div class="nle-fx-grid">
               <button type="button" class="nle-fx-chip active" data-lut-preset="none">Rec.709 Neutral</button>
-              <button type="button" class="nle-fx-chip" data-lut-preset="teal_orange">Teal & Orange</button>
+              <button type="button" class="nle-fx-chip" data-lut-preset="teal_orange">Teal &amp; Orange</button>
               <button type="button" class="nle-fx-chip" data-lut-preset="film_print">Kodak 2383 Print</button>
-              <button type="button" class="nle-fx-chip" data-lut-preset="noir">Silver Noir B&W</button>
+              <button type="button" class="nle-fx-chip" data-lut-preset="noir">Silver Noir B&amp;W</button>
               <button type="button" class="nle-fx-chip" data-lut-preset="vivid_pop">HDR Vivid Pop</button>
             </div>
             <input type="hidden" id="editorLutPreset" value="none" />
@@ -538,7 +545,7 @@
 
           <div class="nle-pane-body">
             <div id="insp-panel-transform" class="nle-control-group">
-              <div class="nle-control-title">Video Transform & Speed</div>
+              <div class="nle-control-title">Transform, Opacity &amp; Speed</div>
               <div class="nle-slider-row">
                 <span>Zoom Scale</span>
                 <input type="range" id="editorZoomScale" min="50" max="200" value="100" />
@@ -560,6 +567,21 @@
                 <span class="nle-num-val"><span id="editorRotVal">0</span>°</span>
               </div>
               <div class="nle-slider-row">
+                <span>Opacity</span>
+                <input type="range" id="editorOpacity" min="0" max="100" value="100" />
+                <span class="nle-num-val"><span id="editorOpacityVal">100</span>%</span>
+              </div>
+              <div class="nle-slider-row">
+                <span>Blend Mode</span>
+                <select id="editorBlendMode" class="nle-select-dark" style="padding:2px 6px;">
+                  <option value="source-over">Normal</option>
+                  <option value="multiply">Multiply</option>
+                  <option value="screen">Screen</option>
+                  <option value="overlay">Overlay</option>
+                </select>
+                <span class="nle-num-val">FX</span>
+              </div>
+              <div class="nle-slider-row">
                 <span>Speed Rate</span>
                 <input type="range" id="editorSpeed" min="0.25" max="2.5" step="0.05" value="1" />
                 <span class="nle-num-val"><span id="editorSpeedVal">1</span>×</span>
@@ -578,7 +600,31 @@
             </div>
 
             <div id="insp-panel-color" class="nle-control-group">
-              <div class="nle-control-title">Primary Color Grading</div>
+              <div class="nle-control-title">Primary Color Grading &amp; Wheels</div>
+              <div class="nle-wheels-row">
+                <div class="nle-wheel-col">
+                  <div class="nle-color-wheel wheel-lift" data-wheel="lift">
+                    <div class="nle-wheel-dot" id="wheelDotLift"></div>
+                  </div>
+                  <div class="nle-wheel-label">LIFT</div>
+                  <input type="range" id="editorLiftMaster" min="-50" max="50" value="0" />
+                </div>
+                <div class="nle-wheel-col">
+                  <div class="nle-color-wheel wheel-gamma" data-wheel="gamma">
+                    <div class="nle-wheel-dot" id="wheelDotGamma"></div>
+                  </div>
+                  <div class="nle-wheel-label">GAMMA</div>
+                  <input type="range" id="editorGammaMaster" min="-50" max="50" value="0" />
+                </div>
+                <div class="nle-wheel-col">
+                  <div class="nle-color-wheel wheel-gain" data-wheel="gain">
+                    <div class="nle-wheel-dot" id="wheelDotGain"></div>
+                  </div>
+                  <div class="nle-wheel-label">GAIN</div>
+                  <input type="range" id="editorGainMaster" min="-50" max="50" value="0" />
+                </div>
+              </div>
+
               <div class="nle-slider-row">
                 <span>Exposure</span>
                 <input type="range" id="editorBrightness" min="40" max="180" value="100" />
@@ -629,14 +675,14 @@
             </div>
 
             <div id="insp-panel-deliver" class="nle-control-group">
-              <div class="nle-control-title">Deliver & MONTUNE Release</div>
+              <div class="nle-control-title">Deliver &amp; MONTUNE Release</div>
               <input type="text" id="editorPubTitle" class="nle-input-dark" placeholder="Release Title (Required)" />
               <select id="editorPubType" class="nle-select-dark">
                 <option value="auto">Auto-Detect (Short less than 90s / Cinema)</option>
                 <option value="video">Cinema Long-Form Video</option>
                 <option value="short">Pulse Short (less than 90s)</option>
               </select>
-              <textarea id="editorPubDesc" rows="2" class="nle-input-dark" placeholder="Production notes & description..."></textarea>
+              <textarea id="editorPubDesc" rows="2" class="nle-input-dark" placeholder="Production notes &amp; description..."></textarea>
             </div>
           </div>
         </aside>
@@ -675,8 +721,15 @@
             <select id="nleTransitionTypeSelect" class="nle-select-dark" style="width:auto;padding:2px 6px;">
               <option value="cross-dissolve">Cross Dissolve</option>
               <option value="dip-to-black">Dip to Black</option>
-              <option value="cross-zoom">Cross Zoom</option>
-              <option value="slide-left">Slide Left (Push)</option>
+              <option value="iris">Iris / Eye Iris</option>
+              <option value="triangle-left">Triangle Left</option>
+              <option value="slide">Slide</option>
+              <option value="push">Push</option>
+              <option value="pan-tilt-whip">Pan &amp; Tilt / Whip</option>
+              <option value="push-in-zoom">Push-In / Zoom</option>
+              <option value="glitch">Glitch</option>
+              <option value="glow">Glow</option>
+              <option value="film-burn">Burn Away / Film Burn</option>
               <option value="cut">Straight Cut</option>
             </select>
           </label>
