@@ -110,10 +110,10 @@ let nleDraggedPreset = null;
 
 function esc(str) {
   return String(str ?? "")
-    .replace(/&/g, "&")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
-    .replace(/"/g, """);
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function fmtTime(sec) {
@@ -803,7 +803,7 @@ function renderStudio() {
   const user = getUser();
   if (!user || !getAuthToken()) {
     box.innerHTML = `
-      <h2 style="margin:0 0 8px;">Creator Profile & Channel Settings</h2>
+      <h2 style="margin:0 0 8px;">Creator Profile &amp; Channel Settings</h2>
       <p class="muted" style="margin-bottom:14px;">Sign in with Google or your email and password to view and edit your MONTUNE page.</p>
       <button type="button" class="btn-gold-pill" onclick="setWorkspaceLocked(true)">Sign In</button>`;
     return;
@@ -829,7 +829,7 @@ function renderStudio() {
         </div>
       </div>
       <div style="display:flex;gap:10px;">
-        <button type="button" class="btn-gold-pill" onclick="openProfileOrAuth()">⚙ Edit Profile Photo & Settings</button>
+        <button type="button" class="btn-gold-pill" onclick="openProfileOrAuth()">⚙ Edit Profile Photo &amp; Settings</button>
         <button type="button" class="btn-glass" onclick="openUploadFlow()">+ Upload Media</button>
       </div>
     </div>
@@ -837,7 +837,7 @@ function renderStudio() {
       <span><strong>${mine.length}</strong> Releases</span>
       <span><strong>${user.followers || 0}</strong> Followers</span>
       <span><strong>${applause}</strong> Total Likes Received</span>
-      <span><strong>${likedCount}</strong> Saved Sonic & Video Likes</span>
+      <span><strong>${likedCount}</strong> Saved Sonic &amp; Video Likes</span>
       <span><strong>${Number(user.points || 0)}</strong> Available Points</span>
       <span><strong>${Number(user.claimedPoints || 0)}</strong> Claimed VIP Points</span>
     </div>`;
@@ -1553,14 +1553,6 @@ document.getElementById("publishForm").addEventListener("submit", (e) => {
   formData.append("description", document.getElementById("pubDesc").value.trim());
   formData.append("type", document.getElementById("pubType").value);
   formData.append("durationSeconds", String(durationSeconds));
-  formData.append(
-    "rightsType",
-    String(document.getElementById("pubRightsType")?.value || "original_creation")
-  );
-  formData.append(
-    "creatorNotes",
-    String(document.getElementById("pubCreatorNotes")?.value || "").trim()
-  );
 
   const fInput = document.getElementById("pubFile");
   if (fInput.files && fInput.files[0]) {
@@ -2668,18 +2660,15 @@ function drawEditorFrame(nowMs = performance.now()) {
   if (overlayText && editorV2Enabled) {
     const pos = String(document.getElementById("editorTitlePosition")?.value || "bottom");
     const accent = String(document.getElementById("editorTitleColor")?.value || "#fbbf24");
+    const boxH = 42;
+    const boxY = pos === "top" ? 28 : pos === "center" ? (canvas.height - boxH) / 2 : canvas.height - 68;
+
     const titleSize = Number(document.getElementById("editorTitleSize")?.value || 32);
     const titleWeight = String(document.getElementById("editorTitleWeight")?.value || "700");
     const titleFont = String(document.getElementById("editorTitleFont")?.value || "Inter, sans-serif");
     const titleShadow = document.getElementById("editorTitleShadow")?.checked !== false;
     const titleBoxH = Math.max(54, titleSize * 1.8);
-    const titleBoxY =
-      pos === "top"
-        ? 28
-        : pos === "center"
-          ? (canvas.height - titleBoxH) / 2
-          : canvas.height - titleBoxH - 28;
-
+    const titleBoxY = pos === "top" ? 28 : pos === "center" ? (canvas.height - titleBoxH) / 2 : canvas.height - titleBoxH - 28;
     ctx.fillStyle = "rgba(10, 14, 23, 0.84)";
     ctx.fillRect(28, titleBoxY, canvas.width - 56, titleBoxH);
     ctx.fillStyle = accent;
@@ -2687,15 +2676,9 @@ function drawEditorFrame(nowMs = performance.now()) {
     ctx.fillStyle = "#f8fafc";
     ctx.font = `${titleWeight} ${titleSize}px ${titleFont}`;
     ctx.textAlign = "left";
-    if (titleShadow) {
-      ctx.shadowColor = "rgba(0,0,0,.75)";
-      ctx.shadowBlur = 8;
-      ctx.shadowOffsetY = 2;
-    }
+    if (titleShadow) { ctx.shadowColor = "rgba(0,0,0,.75)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2; }
     ctx.fillText(overlayText, 44, titleBoxY + titleSize * 1.18, canvas.width - 90);
-    ctx.shadowColor = "transparent";
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
+    ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
 
     const subtitle = String(document.getElementById("editorSubtitleOverlay")?.value || "").trim();
     if (subtitle) {
@@ -2703,9 +2686,9 @@ function drawEditorFrame(nowMs = performance.now()) {
       ctx.font = `600 ${subSize}px ${titleFont}`;
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(0,0,0,.72)";
-      ctx.fillRect(canvas.width * 0.08, canvas.height - subSize * 2.5, canvas.width * 0.84, subSize * 1.8);
+      ctx.fillRect(canvas.width * .08, canvas.height - subSize * 2.5, canvas.width * .84, subSize * 1.8);
       ctx.fillStyle = "#fff";
-      ctx.fillText(subtitle, canvas.width / 2, canvas.height - subSize * 1.25, canvas.width * 0.8);
+      ctx.fillText(subtitle, canvas.width / 2, canvas.height - subSize * 1.25, canvas.width * .8);
     }
   }
 
@@ -2831,7 +2814,10 @@ function addClipToTimeline(opts = {}) {
       : sameTrack.reduce((m, c) => Math.max(m, c.startSec + c.durationSec), 0);
 
   const requestedDur = Number(opts.durationSec || 15);
-  const durationSec = Math.max(0.5, Math.min(requestedDur, MAX_TIMELINE_SECONDS - startSec));
+  const durationSec = Math.max(
+    0.5,
+    Math.min(requestedDur, MAX_TIMELINE_SECONDS - startSec)
+  );
 
   const newClip = {
     id: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -3033,9 +3019,7 @@ async function renderEditedVideoBlob(onProgress) {
   }
 
   const originalCanvasSize = { width: canvas.width, height: canvas.height };
-  const renderSize = String(document.getElementById("nleExportResolution")?.value || "1280x720")
-    .split("x")
-    .map(Number);
+  const renderSize = String(document.getElementById("nleExportResolution")?.value || "1280x720").split("x").map(Number);
   const exportFps = Math.max(1, Math.min(60, Number(document.getElementById("nleExportFps")?.value || 30)));
   if (renderSize.length === 2 && renderSize.every((n) => Number.isFinite(n) && n > 0)) {
     canvas.width = renderSize[0];
@@ -3111,10 +3095,7 @@ async function renderEditedVideoBlob(onProgress) {
       }
       resolve({
         blob,
-        durationSeconds: Math.min(
-          MAX_TIMELINE_SECONDS,
-          Math.max(1, Math.round((trimEnd - trimStart) / speed))
-        )
+        durationSeconds: Math.min(MAX_TIMELINE_SECONDS, Math.max(1, Math.round((trimEnd - trimStart) / speed)))
       });
     };
 
@@ -3224,10 +3205,7 @@ document.getElementById("nleNudgeLeftBtn")?.addEventListener("click", () => {
 document.getElementById("nleNudgeRightBtn")?.addEventListener("click", () => {
   const clip = getPrimarySelectedClip();
   if (!clip) return;
-  clip.startSec = Math.min(
-    MAX_TIMELINE_SECONDS - clip.durationSec,
-    Number((clip.startSec + 1).toFixed(2))
-  );
+  clip.startSec = Math.min(MAX_TIMELINE_SECONDS - clip.durationSec, Number((clip.startSec + 1).toFixed(2)));
   repackClipsOnTrack(clip.track);
   renderMultiClipLanes();
   setNleStatusMessage(`Nudged "${clip.title}" right to ${clip.startSec.toFixed(1)}s.`);
@@ -3242,9 +3220,7 @@ document.getElementById("nleDuplicateClipBtn")?.addEventListener("click", () => 
     durationSec: clip.durationSec,
     sourceDurationSec: clip.sourceDurationSec,
     src: clip.src || editorObjectUrl || "",
-    transition: {
-      ...(clip.transition || { type: "cross-dissolve", alignment: "centered", duration: 1.0 })
-    }
+    transition: { ...(clip.transition || { type: "cross-dissolve", alignment: "centered", duration: 1.0 }) }
   });
 });
 
@@ -3706,13 +3682,9 @@ document.getElementById("editorRenderAndUploadBtn")?.addEventListener("click", a
     });
 
     if (statusEl) statusEl.textContent = "Uploading master to MONTUNE...";
-    const editedFile = new File(
-      [blob],
-      `${title.replace(/[^a-z0-9-_]+/gi, "_") || "master_cut"}.webm`,
-      {
-        type: blob.type || "video/webm"
-      }
-    );
+    const editedFile = new File([blob], `${title.replace(/[^a-z0-9-_]+/gi, "_") || "master_cut"}.webm`, {
+      type: blob.type || "video/webm"
+    });
 
     const formData = new FormData();
     formData.append("title", title);
@@ -3971,51 +3943,16 @@ applyThemeMode(savedTheme);
 (() => {
   const PROJECT_VERSION = 1;
   const projectControls = [
-    "editorAspectRatio",
-    "editorTransitionType",
-    "editorTransitionDur",
-    "editorLutPreset",
-    "editorZoomScale",
-    "editorPosX",
-    "editorPosY",
-    "editorRotation",
-    "editorOpacity",
-    "editorBlendMode",
-    "editorSpeed",
-    "editorMaskShape",
-    "editorMaskFeather",
-    "editorTitleOverlay",
-    "editorTitlePosition",
-    "editorTitleColor",
-    "editorTitleSize",
-    "editorTitleWeight",
-    "editorTitleFont",
-    "editorTitleShadow",
-    "editorSubtitleOverlay",
-    "vfxChromatic",
-    "vfxGrain",
-    "vfxGlow",
-    "vfxScanlines",
-    "animMotionPreset",
-    "animEasingCurve",
-    "animAmplitude",
-    "animSpeed",
-    "editorBrightness",
-    "editorContrast",
-    "editorSaturation",
-    "editorHueRotate",
-    "editorVignette",
-    "editorGain",
-    "editorAudioEqPreset",
-    "editorTrimStart",
-    "editorTrimEnd",
-    "nleExportResolution",
-    "nleExportFps",
-    "editorPubTitle",
-    "editorPubType",
-    "editorPubDesc"
+    "editorAspectRatio","editorTransitionType","editorTransitionDur","editorLutPreset",
+    "editorZoomScale","editorPosX","editorPosY","editorRotation","editorOpacity","editorBlendMode","editorSpeed",
+    "editorMaskShape","editorMaskFeather","editorTitleOverlay","editorTitlePosition","editorTitleColor",
+    "editorTitleSize","editorTitleWeight","editorTitleFont","editorTitleShadow","editorSubtitleOverlay",
+    "vfxChromatic","vfxGrain","vfxGlow","vfxScanlines","animMotionPreset","animEasingCurve","animAmplitude","animSpeed",
+    "editorBrightness","editorContrast","editorSaturation","editorHueRotate","editorVignette",
+    "editorGain","editorAudioEqPreset","editorTrimStart","editorTrimEnd","nleExportResolution","nleExportFps",
+    "editorPubTitle","editorPubType","editorPubDesc"
   ];
-  const getValue = (el) => (el.type === "checkbox" ? el.checked : el.value);
+  const getValue = (el) => el.type === "checkbox" ? el.checked : el.value;
   const setValue = (el, value) => {
     if (el.type === "checkbox") el.checked = Boolean(value);
     else el.value = String(value);
@@ -4034,18 +3971,13 @@ applyThemeMode(savedTheme);
       version: PROJECT_VERSION,
       savedAt: new Date().toISOString(),
       controls,
-      sequence: Array.isArray(nleClips)
-        ? nleClips.map((clip) => ({
-            id: clip.id,
-            title: clip.title,
-            track: clip.track,
-            startSec: clip.startSec,
-            durationSec: clip.durationSec,
-            sourceDurationSec: clip.sourceDurationSec,
-            transition: clip.transition || null,
-            sourceRequired: Boolean(clip.src)
-          }))
-        : [],
+      sequence: Array.isArray(nleClips) ? nleClips.map((clip) => ({
+        id: clip.id, title: clip.title, track: clip.track,
+        startSec: clip.startSec, durationSec: clip.durationSec,
+        sourceDurationSec: clip.sourceDurationSec,
+        transition: clip.transition || null,
+        sourceRequired: Boolean(clip.src)
+      })) : [],
       note: "Project files preserve edit settings and timeline metadata. Re-import original media after opening the project; media files are not embedded."
     };
   }
@@ -4055,7 +3987,7 @@ applyThemeMode(savedTheme);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `MONTUNE-${new Date().toISOString().slice(0, 10)}.montune`;
+    a.download = `MONTUNE-${new Date().toISOString().slice(0,10)}.montune`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
     const status = document.getElementById("editorStatus");
@@ -4078,9 +4010,7 @@ applyThemeMode(savedTheme);
       if (status) status.textContent = "Project settings loaded — re-import source media";
       const note = document.getElementById("editorError");
       if (note) note.textContent = "Re-import original video/audio assets to reconnect media.";
-      if (typeof setNleStatusMessage === "function") {
-        setNleStatusMessage("Project settings restored. Re-import your source media to continue.");
-      }
+      if (typeof setNleStatusMessage === "function") setNleStatusMessage("Project settings restored. Re-import your source media to continue.", "info");
     } catch (error) {
       const status = document.getElementById("editorError");
       if (status) status.textContent = error.message || "Could not open project.";
@@ -4126,15 +4056,13 @@ applyThemeMode(savedTheme);
     const out = document.getElementById("editorTitleSizeVal");
     if (out) out.textContent = event.target.value;
   });
-
   // Shortcuts are scoped to the open editor and never hijack typing.
   document.addEventListener("keydown", (event) => {
     const modal = document.getElementById("videoEditorModal");
     if (!modal || modal.classList.contains("hidden")) return;
     if (/INPUT|TEXTAREA|SELECT/.test(event.target?.tagName || "")) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-      event.preventDefault();
-      saveProject();
+      event.preventDefault(); saveProject();
     }
     if (event.key.toLowerCase() === "i") document.getElementById("editorSourceFile")?.click();
     if (event.key.toLowerCase() === "p") document.getElementById("editorPlayToggleBtn")?.click();

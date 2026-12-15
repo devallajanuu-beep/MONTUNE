@@ -65,14 +65,6 @@ body {
   user-select: none;
 }
 
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--accent-gold-bright);
-  outline-offset: 2px;
-}
-
 /* Top Bar */
 .top-header {
   position: sticky;
@@ -910,7 +902,6 @@ textarea:focus-visible {
   padding: 10px;
   overflow-y: auto;
   flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1463,7 +1454,8 @@ textarea:focus-visible {
   display: flex;
   flex-direction: column;
   background: #0c0f16;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .nle-time-ruler {
