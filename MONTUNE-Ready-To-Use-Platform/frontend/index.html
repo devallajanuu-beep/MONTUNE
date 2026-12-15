@@ -18,7 +18,7 @@
       <span>MONTUNE</span>
     </div>
     <div class="search-wrap">
-      <input id="omniSearchInput" type="search" placeholder="Search cinema videos, pulse shorts, sonic audio & creators..." />
+      <input id="omniSearchInput" type="search" placeholder="Search cinema videos, pulse shorts, sonic audio &amp; creators..." />
     </div>
     <div class="header-actions">
       <button type="button" id="themeToggleBtn" class="btn-glass" title="Toggle Dark / Bright Mode">☀ Bright</button>
@@ -67,7 +67,7 @@
             <button type="button" id="heroEditVideoBtn" class="btn-glass">✂ Edit in MONTUNE</button>
             <button type="button" id="heroUploadBtn" class="btn-gold-pill">+ Upload Video / Audio</button>
             <button type="button" id="heroPulseBtn" class="btn-glass">⚡ Open Pulse Shorts</button>
-            <button type="button" id="heroPointsBtn" class="btn-glass">🪙 Points & VIP</button>
+            <button type="button" id="heroPointsBtn" class="btn-glass">🪙 Points &amp; VIP</button>
             <button type="button" id="heroSettingsBtn" class="btn-glass">⚙ Account Settings</button>
           </div>
         </div>
@@ -166,7 +166,7 @@
       <section id="view-points" class="stage-view">
         <div class="hero-banner">
           <div>
-            <h1>MONTUNE Points & VIP Exchange</h1>
+            <h1>MONTUNE Points &amp; VIP Exchange</h1>
             <p class="muted">Earn <strong>+40 points</strong> by watching an ad or <strong>+50 points</strong> by completing a task, then exchange <strong>250 points</strong> for VIP status.</p>
           </div>
           <span id="vipBadgeStatus" class="f-pill active">Standard Account</span>
@@ -187,7 +187,7 @@
 
           <div class="points-card">
             <h3 style="margin:0 0 6px;">Complete Creator Task (+50 Pts)</h3>
-            <p class="muted">Earn 50 points for daily creator check-in & activity.</p>
+            <p class="muted">Earn 50 points for daily creator check-in &amp; activity.</p>
             <button type="button" id="completeTaskEarnBtn" class="btn-glass">✓ Complete Task (+50 Pts)</button>
           </div>
 
@@ -282,7 +282,7 @@
   <div id="profileSettingsModal" class="modal-overlay hidden">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>Profile & Channel Settings</h2>
+        <h2>Profile &amp; Channel Settings</h2>
         <button type="button" class="modal-close" onclick="closeModal('profileSettingsModal')">✕</button>
       </div>
       <form id="profileSettingsForm" class="form-stack">
@@ -300,7 +300,7 @@
         <input id="setChannelName" type="text" placeholder="Channel Name" required />
         <textarea id="setBio" rows="2" placeholder="Channel Bio"></textarea>
         <label><input type="checkbox" id="setAutoplay" /> Autoplay next video</label>
-        <label><input type="checkbox" id="setSpatialSonic" /> Spatial & UI tap audio feedback</label>
+        <label><input type="checkbox" id="setSpatialSonic" /> Spatial &amp; UI tap audio feedback</label>
         <label><input type="checkbox" id="setPrivateLikes" /> Keep likes private</label>
         <label><input type="checkbox" id="setVipStatus" /> VIP Subscription Badge</label>
         <div id="settingsStatus" class="muted"></div>
@@ -329,16 +329,6 @@
           <option value="music">Sonic Audio</option>
         </select>
         <input id="pubDuration" type="number" min="1" max="7200" value="30" required />
-        <select id="pubRightsType">
-          <option value="original_creation">Rights: Original Creation (Review / Commentary / Edit)</option>
-          <option value="licensed_media">Rights: Licensed / Creator Permission</option>
-          <option value="official_embed_link">Rights: Official Platform Link / Trailer</option>
-        </select>
-        <input
-          id="pubCreatorNotes"
-          type="text"
-          placeholder="Rights & provenance note (required for donghua / original / licensed items)"
-        />
         <label class="btn-glass" style="cursor:pointer;text-align:center;">
           <span id="pubFileLabel">Select Video or Audio File from Device</span>
           <input type="file" id="pubFile" accept="video/*,audio/*" hidden />
@@ -363,9 +353,9 @@
         <input id="liveTitleInput" type="text" placeholder="Live stream title" required />
         <select id="liveCategoryInput">
           <option value="Creator Studio">Creator Studio</option>
-          <option value="Cinema & Film">Cinema & Film</option>
+          <option value="Cinema &amp; Film">Cinema &amp; Film</option>
           <option value="Sonic Live DJ">Sonic Live DJ</option>
-          <option value="Gaming & Tech">Gaming & Tech</option>
+          <option value="Gaming &amp; Tech">Gaming &amp; Tech</option>
         </select>
         <label><input type="checkbox" id="liveEnableCam" checked /> Enable Camera</label>
         <label><input type="checkbox" id="liveEnableScreen" /> Share Screen</label>
@@ -408,12 +398,12 @@
       <header class="nle-topbar">
         <div class="nle-brand-cluster">
           <span class="nle-badge">MONTUNE EDIT</span>
-          <span>MONTUNE Cut, VFX, Color & Fairlight Workstation</span>
+          <span>MONTUNE Cut, VFX, Color &amp; Fairlight Workstation</span>
         </div>
 
         <div class="nle-page-tabs" role="tablist">
           <button type="button" class="nle-page-tab active" data-nle-page="edit">✂ Edit</button>
-          <button type="button" class="nle-page-tab" data-nle-page="vfx">✦ VFX & Anim</button>
+          <button type="button" class="nle-page-tab" data-nle-page="vfx">✦ VFX &amp; Anim</button>
           <button type="button" class="nle-page-tab" data-nle-page="color">🎨 Color</button>
           <button type="button" class="nle-page-tab" data-nle-page="audio">🎚 Fairlight</button>
           <button type="button" class="nle-page-tab" data-nle-page="deliver">🚀 Deliver</button>
@@ -426,7 +416,7 @@
           <button type="button" id="nleLoadProjectBtn" class="nle-tbtn">↥ Load Project</button>
           <input type="file" id="nleProjectFileInput" accept=".montune,.json,application/json" hidden />
           <button type="button" id="editorDownloadBtn" class="nle-tbtn">⬇ Export WebM</button>
-          <button type="button" id="editorRenderAndUploadBtn" class="nle-tbtn primary">▲ Render & Publish</button>
+          <button type="button" id="editorRenderAndUploadBtn" class="nle-tbtn primary">▲ Render &amp; Publish</button>
           <button type="button" class="nle-tbtn" onclick="closeMontuneEditor()" title="Close Edit Mode">✕</button>
         </div>
       </header>
@@ -467,7 +457,7 @@
               </table>
             </div>
 
-            <div class="nle-control-title">Sequence Aspect & Raster</div>
+            <div class="nle-control-title">Sequence Aspect &amp; Raster</div>
             <select id="editorAspectRatio" class="nle-select-dark">
               <option value="16:9">16:9 Cinema Master (1920×1080)</option>
               <option value="9:16">9:16 Pulse Vertical (1080×1920)</option>
@@ -483,7 +473,7 @@
               <button type="button" class="nle-fx-chip" data-trans-preset="triangle-left">Triangle Left</button>
               <button type="button" class="nle-fx-chip" data-trans-preset="slide">Slide</button>
               <button type="button" class="nle-fx-chip" data-trans-preset="push">Push</button>
-              <button type="button" class="nle-fx-chip" data-trans-preset="pan-tilt-whip">Pan & Tilt / Whip</button>
+              <button type="button" class="nle-fx-chip" data-trans-preset="pan-tilt-whip">Pan &amp; Tilt / Whip</button>
               <button type="button" class="nle-fx-chip" data-trans-preset="push-in-zoom">Push-In / Zoom</button>
               <button type="button" class="nle-fx-chip" data-trans-preset="glitch">Glitch</button>
               <button type="button" class="nle-fx-chip" data-trans-preset="glow">Glow</button>
@@ -500,9 +490,9 @@
             <div class="nle-control-title">MONTUNE Look LUTs</div>
             <div class="nle-fx-grid">
               <button type="button" class="nle-fx-chip active" data-lut-preset="none">Rec.709 Neutral</button>
-              <button type="button" class="nle-fx-chip" data-lut-preset="teal_orange">Teal & Orange</button>
+              <button type="button" class="nle-fx-chip" data-lut-preset="teal_orange">Teal &amp; Orange</button>
               <button type="button" class="nle-fx-chip" data-lut-preset="film_print">Kodak 2383 Print</button>
-              <button type="button" class="nle-fx-chip" data-lut-preset="noir">Silver Noir B&W</button>
+              <button type="button" class="nle-fx-chip" data-lut-preset="noir">Silver Noir B&amp;W</button>
               <button type="button" class="nle-fx-chip" data-lut-preset="vivid_pop">HDR Vivid Pop</button>
             </div>
             <input type="hidden" id="editorLutPreset" value="none" />
@@ -590,7 +580,7 @@
                 <button type="button" id="nleDuplicateClipBtn" class="nle-tbtn">⧉ Clone</button>
               </div>
 
-              <div class="nle-control-title" style="margin-top:4px;">Transform & Blend</div>
+              <div class="nle-control-title" style="margin-top:4px;">Transform &amp; Blend</div>
               <div class="nle-slider-row">
                 <span>Zoom Scale</span>
                 <input type="range" id="editorZoomScale" min="25" max="250" value="100" />
@@ -679,7 +669,7 @@
 
             <!-- VFX Panel -->
             <div id="insp-panel-vfx" class="nle-control-group hidden">
-              <div class="nle-control-title">Futuristic VFX & Optical Nodes</div>
+              <div class="nle-control-title">Futuristic VFX &amp; Optical Nodes</div>
               <div class="nle-slider-row">
                 <span>RGB Split</span>
                 <input type="range" id="vfxChromatic" min="0" max="20" value="0" />
@@ -709,7 +699,7 @@
 
             <!-- Animation Panel -->
             <div id="insp-panel-anim" class="nle-control-group hidden">
-              <div class="nle-control-title">Motion & Keyframe Animation</div>
+              <div class="nle-control-title">Motion &amp; Keyframe Animation</div>
               <div class="nle-slider-row">
                 <span>Motion Pres</span>
                 <select id="animMotionPreset" class="nle-select-dark">
@@ -744,7 +734,7 @@
 
             <!-- Color Panel -->
             <div id="insp-panel-color" class="nle-control-group hidden">
-              <div class="nle-control-title">Primary Color Grading & Wheels</div>
+              <div class="nle-control-title">Primary Color Grading &amp; Wheels</div>
               <div class="nle-wheels-row">
                 <div class="nle-wheel-col">
                   <div class="nle-color-wheel wheel-lift" data-wheel="lift">
@@ -821,7 +811,7 @@
 
             <!-- Deliver Panel -->
             <div id="insp-panel-deliver" class="nle-control-group hidden">
-              <div class="nle-control-title">Deliver & MONTUNE Release</div>
+              <div class="nle-control-title">Deliver &amp; MONTUNE Release</div>
               <div class="nle-control-title">Render Quality</div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
                 <select id="nleExportResolution" class="nle-select-dark">
@@ -844,7 +834,7 @@
                 <option value="video">Cinema Long-Form Video</option>
                 <option value="short">Pulse Short (less than 90s)</option>
               </select>
-              <textarea id="editorPubDesc" rows="3" class="nle-input-dark" placeholder="Production notes & description..."></textarea>
+              <textarea id="editorPubDesc" rows="3" class="nle-input-dark" placeholder="Production notes &amp; description..."></textarea>
             </div>
           </div>
         </aside>
@@ -892,7 +882,7 @@
               <option value="triangle-left">Triangle Left</option>
               <option value="slide">Slide</option>
               <option value="push">Push</option>
-              <option value="pan-tilt-whip">Pan & Tilt / Whip</option>
+              <option value="pan-tilt-whip">Pan &amp; Tilt / Whip</option>
               <option value="push-in-zoom">Push-In / Zoom</option>
               <option value="glitch">Glitch</option>
               <option value="glow">Glow</option>
